@@ -47,6 +47,23 @@ class ServerTests(unittest.TestCase):
         conn.close()
         return response.status, data
 
+    def test_manual_search_link_only_on_failed_rutracker_search(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        query = "Гарри Поттер & камень"
+        body = {"source": "rutracker", "query": query, "readers": []}
+        failed = {"items": [], "notes": ["Ошибка"], "failed": True}
+        for adapters in [{}, {"rutracker": self.fixture}]:
+            with patch.object(self.app, "sources", return_value=adapters), patch.object(
+                    self.app.library, "search", return_value=failed.copy()):
+                parts = urlsplit(self.app.search(body)["manual_url"])
+                self.assertEqual((parts.scheme, parts.netloc, parts.path),
+                                 ("https", "rutracker.org", "/forum/tracker.php"))
+                self.assertEqual(parse_qs(parts.query, encoding="cp1251"), {"nm": [query]})
+        with patch.object(self.app, "sources", return_value={"rutracker": self.fixture}):
+            self.assertNotIn("manual_url", self.app.search(body))
+        self.assertNotIn("manual_url", self.app.search(dict(body, source="kinozal")))
+
     def test_settings_and_local_access(self):
         _, data = self.call("/api/settings")
         cfg = json.loads(data)

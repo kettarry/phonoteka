@@ -6,7 +6,7 @@ import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .jackett import Jackett, JackettError, RuTor
 from .librivox import LibriVox
@@ -49,9 +49,18 @@ class Application:
             raise ValueError("Введите название, автора или имя чтеца.")
         source = body.get("source")
         adapter = self.sources().get(source)
-        if not adapter:
-            return {"items": [], "notes": ["Подключите трекер в Jackett и сохраните API-ключ в настройках."], "failed": True}
-        return self.library.search(source, adapter, "audiobook", query.strip(), readers, mode)
+        if adapter:
+            result = self.library.search(source, adapter, "audiobook", query.strip(), readers, mode)
+        else:
+            result = {"items": [], "notes": ["Подключите трекер в Jackett и сохраните API-ключ в настройках."], "failed": True}
+        if source == "rutracker" and result.get("failed"):
+            term = query.strip() or " ".join(readers)
+            try:
+                search = "?" + urlencode({"nm": term}, encoding="cp1251")
+            except UnicodeEncodeError:
+                search = ""
+            result["manual_url"] = "https://rutracker.org/forum/tracker.php" + search
+        return result
 
 
 class Handler(BaseHTTPRequestHandler):
