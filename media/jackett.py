@@ -129,7 +129,32 @@ def _russian(value):
     return bool(re.fullmatch(r"(?:русский(?: язык)?|russian|rus|ru|рус)(?:\s*\((?:rus|ru|russian|русский)\))?[.!]?", value.strip(), re.I))
 
 
-def _russian_recording(candidate, card_text):
+def _publisher_confirms_russian(title, text):
+    # A character speaking Russian in the plot is not evidence of narration.
+    # Accept a publisher presenting this recording and naming its spoken language.
+    foreign = r"\b(?:en|eng|de|deu|ger|fr|fra|fre|es|spa|uk|ukr|pl|pol|it|ita|english|немецкий|английский|французский)\b"
+    if any(re.search(foreign, tag, re.I) for tag in re.findall(r"\[([^\[\]]+)\]", title)):
+        return False
+    statements = re.findall(r"(?:^|[.!?]\s+)\s*(?:Описание:\s*)?(?:Аудиокнига|Аудиоверсия|Аудиозапись) "
+                            r"(?:прочитана|озвучена|записана) на ([^.!?\n]+)", text, re.I | re.M)
+    if statements:
+        return all(language.casefold().strip() == "русском языке" for language in statements)
+    announcement = re.compile(
+        r'^\s*Описание:\s*Издатель(?:ский дом|ство)\s+[^\n]{1,100}? представляет '
+        r'[^\n]{0,150}?аудиоверсию книги\s+[^"«\n]{0,100}["«](?P<work>[^"»\n]{2,180})["»]\.'
+        r'\s+Теперь (?P<subject>[\w -]{2,80}) говорит по-русски[!.]', re.I | re.M,
+    )
+    def normalized(value):
+        return " " + " ".join(re.findall(r"[^\W_]+", value.casefold().replace("ё", "е"))) + " "
+
+    for match in announcement.finditer(text):
+        work = normalized(match["work"])
+        if work in normalized(title) and normalized(match["subject"]) in work:
+            return True
+    return False
+
+
+def _russian_recording(candidate, card_text, *, publisher_description=False):
     audio = list(candidate.get("audio_languages", ()))
     general = list(candidate.get("languages", ()))
     for text in (card_text, candidate.get("description", ""), candidate["title"]):
@@ -139,6 +164,8 @@ def _russian_recording(candidate, card_text):
     evidence = audio or general
     if evidence:
         return all(_russian(value) for value in evidence)
+    if publisher_description and _publisher_confirms_russian(candidate["title"], card_text):
+        return True
     return bool(re.search(r"\[(?:RUS|RU|РУС)\]", candidate["title"], re.I))
 
 
@@ -219,7 +246,8 @@ class _Tracker:
             start = re.search(r"""<table\b[^>]*\bid=["']details["'][^>]*>""", markup, re.I)
             if start:
                 markup = markup[start.end():]
-            markup = re.split(r"""\bid=["']cem["']""", markup, maxsplit=1, flags=re.I)[0]
+            markup = re.split(r"""\bid=["']cem["']|<fieldset\b[^>]*>\s*<legend\b[^>]*>\s*Связанные раздачи""",
+                              markup, maxsplit=1, flags=re.I)[0]
         if self.source in {"kinozal", "rutor"}:
             markup = re.split(r"""\bid=["'](?:comments|commentlist)["']|<!--\s*comments""", markup, maxsplit=1, flags=re.I)[0]
         return _text(markup), _page_observed(headers)
@@ -245,11 +273,12 @@ class _Tracker:
         if self.source == "rutor":
             audio = r"\b(?:аудиокниг[аи]|аудиоспектакль|радиоспектакль|audiobook)\b"
             genre = re.findall(r"^\s*(?:жанр|тип(?: издания)?|формат)\s*:\s*([^\n]{1,150})", card_text, re.I | re.M)
-            if not any(re.search(audio, evidence, re.I) for evidence in [title, *genre]):
-                return None, card_error
+            audio_year = re.search(r"^\s*Год издания аудио\s*книги\s*:\s*[12]\d{3}\b", card_text, re.I | re.M)
+            if not audio_year and not any(re.search(audio, evidence, re.I) for evidence in [title, *genre]):
+                return None, card_error, "kind"
 
-        if not _russian_recording(candidate, card_text):
-            return None, card_error
+        if not _russian_recording(candidate, card_text, publisher_description=self.source == "rutor"):
+            return None, card_error, "language"
 
         def field(name):
             return _field(card_text, name) or _field(fallback, name) or attrs.get(name, "")
@@ -279,7 +308,7 @@ class _Tracker:
             "size": candidate.get("size"),
             "duration": field("duration"), "seeds": card_seeds if card_seeds is not None else seeds,
             "observed": observed if card_seeds is not None or seeds is not None else None, "torrent": candidate["torrent"],
-        }, card_error
+        }, card_error, None
 
     def search(self, query, readers, *, kind="audiobook"):
         terms = [query] if query else list(dict.fromkeys(filter(None, readers)))
@@ -306,20 +335,27 @@ class _Tracker:
         if len(candidates) >= MAX_CARDS:
             warnings.append(f"Проверяются первые {MAX_CARDS} карточек. Уточните запрос для других результатов.")
         releases = []
+        rejected = {"kind": 0, "language": 0}
         card_failures = False
         unavailable = False
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
             jobs = [executor.submit(self._release, candidate) for candidate in candidates[:MAX_CARDS]]
             for job in jobs:
-                release, problem = job.result()
+                release, problem, reason = job.result()
+                if reason:
+                    rejected[reason] += 1
                 card_failures |= problem
                 if release is not None:
                     releases.append(release)
                     unavailable |= not bool(release["torrent"])
         if card_failures:
             warnings.append("Часть карточек недоступна. Язык и состав чтецов удалось проверить не везде.")
-        if not releases and candidates:
-            warnings.append(f"Найдено кандидатов: {len(candidates)}. Не удалось подтвердить тип «аудиокнига» и русский язык озвучки.")
+        if candidates and not releases:
+            warnings.append(f"Найдено кандидатов: {len(candidates)}.")
+        if rejected["kind"]:
+            warnings.append(f"Тип «аудиокнига» не подтверждён: {rejected['kind']}.")
+        if rejected["language"]:
+            warnings.append(f"Русский язык озвучки не подтверждён: {rejected['language']}.")
         if unavailable:
             warnings.append("У части раздач нет ссылки на .torrent. Источник может предлагать только magnet.")
         return releases, list(dict.fromkeys(warnings))
