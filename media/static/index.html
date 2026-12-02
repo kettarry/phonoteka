@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Фонотека · Поиск аудиокниг</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span
+        >Фонотека
+      </div>
+      <button id="settingsOpen" class="quiet">Источники и настройки</button>
+    </header>
+    <main>
+      <h1>Поиск аудиокниг</h1>
+      <form id="searchForm">
+        <div class="field">
+          <label for="query">Название или автор</label
+          ><input
+            id="query"
+            type="search"
+            maxlength="256"
+            placeholder="Например, Детство"
+            autocomplete="off"
+          />
+        </div>
+        <div class="field">
+          <label for="reader">Чтецы</label>
+          <div class="readerbox">
+            <input
+              id="reader"
+              maxlength="96"
+              placeholder="Имя и фамилия"
+            /><button type="button" class="quiet" id="addReader">
+              Добавить
+            </button>
+          </div>
+          <div id="chips"></div>
+        </div>
+        <div class="formfoot">
+          <label id="modeLabel" hidden
+            >Искать
+            <select id="mode">
+              <option value="all">Всех вместе</option>
+              <option value="any">Любого из выбранных</option>
+            </select></label
+          ><button class="primary" type="submit">Найти аудиокниги</button>
+        </div>
+      </form>
+      <section class="results">
+        <div class="sectionhead">
+          <h2>Результаты</h2>
+          <span id="count" aria-live="polite"></span>
+        </div>
+        <div id="sourcesStatus" aria-live="polite"></div>
+        <p id="empty">Введите название, автора или имя чтеца.</p>
+        <div id="results"></div>
+      </section>
+    </main>
+    <dialog id="settings">
+      <form id="settingsForm">
+        <div class="sectionhead">
+          <h2>Источники поиска</h2>
+          <button
+            type="button"
+            class="quiet"
+            id="close"
+            aria-label="Закрыть настройки"
+          >
+            Закрыть
+          </button>
+        </div>
+        <div id="sourceList"></div>
+        <details>
+          <summary>Добавить трекер из Jackett</summary>
+          <label for="newID">ID индексатора</label
+          ><input
+            id="newID"
+            placeholder="Например, nnmclub"
+            maxlength="64"
+          /><label for="newName">Название</label
+          ><input id="newName" maxlength="64" /><button
+            type="button"
+            class="quiet"
+            id="addSource"
+          >
+            Добавить источник
+          </button>
+        </details>
+        <details id="jackettSetup">
+          <summary>Подключение Jackett</summary>
+          <label for="base">Локальный адрес с портом</label
+          ><input id="base" /><a id="dashboard" target="_blank" rel="noreferrer"
+            >Открыть панель Jackett ↗</a
+          ><label for="key">API-ключ</label
+          ><input id="key" type="password" autocomplete="off" />
+          <p>Учётные записи трекеров подключаются в панели Jackett.</p>
+        </details>
+        <p id="settingsMsg" role="status"></p>
+        <button class="primary">Сохранить</button>
+      </form>
+    </dialog>
+    <div class="notice" id="notice" role="alert" hidden></div>
+  </body>
+</html>
