@@ -143,8 +143,16 @@ function draw() {
         state.name + " · " + messages.join(" "),
         "sourcestatus",
       );
-      if (!state.pending)
+      if (!state.pending) {
+        if (state.manual_url) {
+          const link = el("a", "Искать на сайте RuTracker ↗");
+          link.href = state.manual_url;
+          link.target = "_blank";
+          link.rel = "noreferrer";
+          row.append(" ", link);
+        }
         row.append(button("Повторить", () => runSource(id, sequence)));
+      }
       statuses.push(row);
     }
     pending ||= state.pending;
@@ -176,7 +184,7 @@ async function runSource(id, current) {
       await post("search", { ...activeQuery, source: id })
     ).json();
     if (sequence !== current) return;
-    Object.assign(state, data);
+    Object.assign(state, { manual_url: "" }, data);
   } catch (e) {
     if (sequence === current) state.notes = [e.message];
   } finally {

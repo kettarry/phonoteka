@@ -80,6 +80,45 @@ class JackettTests(unittest.TestCase):
         self.assertEqual(rows[0]["seeds"], 3)
         self.assertIsNotNone(rows[0]["observed"])
 
+    def test_rutor_publisher_identifies_spoken_language_of_this_edition(self):
+        release = item("rutor", "Автор - Лунный кот и ларец (2006) FLAC", category="8000",
+                       guid="https://rutor.is/torrent/15/")
+        card = "<b>Тип :</b> Аудиокнига<br>Исполнитель: Иван Иванов<br>"
+        announcement = ('Описание: Издательский дом "Пример" представляет в серии аудиокниг '
+                        'аудиоверсию книги А. Автора «Лунный кот и ларец». Теперь Лунный кот говорит по-русски!')
+        for body, expected in [
+            (card + announcement, 1),
+            (card + announcement.replace("Лунный кот и ларец", "Другое произведение"), 0),
+            (card + "Описание: В финале Лунный кот говорит по-русски.", 0),
+            (card + announcement + "<br>Язык озвучки: немецкий", 0),
+            (card + "<fieldset><legend>Связанные раздачи</legend>" + announcement + "</fieldset>", 0),
+        ]:
+            with self.subTest(body=body):
+                rows, _ = self.search("rutor", [release], page=body)
+                self.assertEqual(len(rows), expected)
+
+    def test_rutor_language_description_conflicts_and_total_candidates(self):
+        title = "Книга — аудиокнига"
+        russian = "Аудиокнига записана на русском языке."
+        for tag, text in [(" [ENG]", russian), (" [RUS/ENG]", russian),
+                          ("", "Аудиокнига записана на русском языке только частично, основные главы озвучены на английском."),
+                          ("", russian + "<br>Аудиокнига записана на английском языке.")]:
+            with self.subTest(tag=tag, text=text):
+                record = item("rutor", title + tag, category="8000", guid="https://rutor.is/torrent/15/")
+                rows, notes = self.search("rutor", [record], page=text)
+                self.assertFalse(rows)
+                self.assertIn("Найдено кандидатов: 1.", notes)
+
+    def test_audio_edition_year_and_unconfirmed_language_are_distinguished(self):
+        release = item("rutor", "Книга (2004) MP3", category="8000",
+                       guid="https://rutor.is/torrent/16/")
+        page = "Год издания аудио книги: 2004<br>Формат/Кодек: mp3<br>Перевод с английского."
+        rows, notes = self.search("rutor", [release], page=page)
+        self.assertFalse(rows)
+        self.assertTrue(any("Русский язык озвучки не подтверждён: 1" in n for n in notes))
+        rows, _ = self.search("rutor", [release], page=page + "<br>Язык: русский")
+        self.assertEqual(len(rows), 1)
+
     def test_generic_indexer_is_scoped_to_books_and_never_opens_detail_hosts(self):
         audio = item("third-site", "Книга", desc="Язык озвучки: русский<br>Читает: Анна Ёлкина",
                      guid="https://elsewhere.invalid/detail", magnet=True)
