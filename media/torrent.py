@@ -7,11 +7,11 @@ class MetainfoError(ValueError):
 
 
 def validate(data):
-    message = "Источник вернул повреждённый .torrent или страницу сайта. Проверьте вход в трекер."
+    message = "Источник вернул повреждённый .torrent или страницу сайта. Повторите поиск раздачи."
     if not isinstance(data, bytes) or len(data) > 16 * 1024 * 1024:
         raise MetainfoError(message)
     if data.lstrip().startswith(b"<"):
-        raise MetainfoError("Источник вернул страницу сайта вместо .torrent. Проверьте авторизацию в Jackett.")
+        raise MetainfoError("Источник вернул страницу сайта вместо .torrent. Повторите поиск раздачи.")
     offset = 0
 
     def parse(depth):

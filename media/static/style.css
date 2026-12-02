@@ -83,8 +83,7 @@ select {
   font: inherit;
 }
 button,
-select,
-summary {
+select {
   cursor: pointer;
 }
 button,
@@ -127,7 +126,6 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 a:focus-visible,
-summary:focus-visible,
 select:focus-visible {
   outline: 3px solid #a56237;
   outline-offset: 2px;
@@ -261,22 +259,6 @@ dialog .sectionhead {
 }
 .source input {
   width: auto;
-}
-details {
-  border-top: 1px solid #c7cdbc;
-  margin: 12px 0;
-  padding-top: 10px;
-}
-summary {
-  font-weight: 550;
-}
-details label {
-  margin-top: 10px;
-}
-details a,
-details button {
-  display: inline-block;
-  margin-top: 8px;
 }
 a {
   color: #244f3c;
