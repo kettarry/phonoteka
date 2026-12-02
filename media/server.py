@@ -6,9 +6,9 @@ import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, urlsplit
 
-from .jackett import Jackett, JackettError, RuTor
+from .jackett import JackettError, RuTor
 from .librivox import LibriVox
 from .search import Library
 from .settings import Settings
@@ -27,17 +27,8 @@ class Application:
         self.public_sources = {"librivox": LibriVox(), "rutor": RuTor()}
 
     def sources(self):
-        cfg = self.settings.snapshot()
-        adapters = {}
-        for source in cfg["sources"]:
-            if not source["enabled"]:
-                continue
-            code = source["id"]
-            if code in self.public_sources:
-                adapters[code] = self.public_sources[code]
-            elif cfg["key"]:
-                adapters[code] = Jackett(code, cfg["base"], cfg["key"])
-        return adapters
+        return {source["id"]: self.public_sources[source["id"]]
+                for source in self.settings.snapshot()["sources"] if source["enabled"]}
 
     def search(self, body):
         query = body.get("query", "")
@@ -49,18 +40,9 @@ class Application:
             raise ValueError("Введите название, автора или имя чтеца.")
         source = body.get("source")
         adapter = self.sources().get(source)
-        if adapter:
-            result = self.library.search(source, adapter, "audiobook", query.strip(), readers, mode)
-        else:
-            result = {"items": [], "notes": ["Подключите трекер в Jackett и сохраните API-ключ в настройках."], "failed": True}
-        if source == "rutracker" and result.get("failed"):
-            term = query.strip() or " ".join(readers)
-            try:
-                search = "?" + urlencode({"nm": term}, encoding="cp1251")
-            except UnicodeEncodeError:
-                search = ""
-            result["manual_url"] = "https://rutracker.org/forum/tracker.php" + search
-        return result
+        if adapter is None:
+            return {"items": [], "notes": ["Источник отключён или недоступен."], "failed": True}
+        return self.library.search(source, adapter, "audiobook", query.strip(), readers, mode)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -97,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
             name, mime = ASSETS[path]
             return self.response(200, (STATIC / name).read_bytes(), mime)
         if path == "/api/settings":
-            return self.reply(self.server.app.settings.public())
+            return self.reply(self.server.app.settings.snapshot())
         return self.reply({"error": "Страница не найдена."}, 404)
 
     def do_POST(self):
@@ -121,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(app.search(body))
             if path == "/api/settings":
                 app.settings.update(body)
-                return self.reply(app.settings.public())
+                return self.reply(app.settings.snapshot())
             if path == "/api/download":
                 title, data = app.library.download(body["id"], app.sources())
                 validate(data)
@@ -133,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/download":
                 return self.reply({"error": "Не удалось получить корректный .torrent. Проверьте подключение к источнику и повторите поиск."}, 422)
             if path == "/api/settings":
-                return self.reply({"error": "Не удалось сохранить настройки. Проверьте локальный адрес с портом и уникальные ID источников."}, 400)
+                return self.reply({"error": "Не удалось сохранить настройки. Проверьте выбранные источники."}, 400)
             return self.reply({"error": "Не удалось выполнить поиск. Попробуйте ещё раз."}, 503)
         return self.reply({"error": "Страница не найдена."}, 404)
 

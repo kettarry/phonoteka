@@ -75,31 +75,6 @@
           </button>
         </div>
         <div id="sourceList"></div>
-        <details>
-          <summary>Добавить трекер из Jackett</summary>
-          <label for="newID">ID индексатора</label
-          ><input
-            id="newID"
-            placeholder="Например, nnmclub"
-            maxlength="64"
-          /><label for="newName">Название</label
-          ><input id="newName" maxlength="64" /><button
-            type="button"
-            class="quiet"
-            id="addSource"
-          >
-            Добавить источник
-          </button>
-        </details>
-        <details id="jackettSetup">
-          <summary>Подключение Jackett</summary>
-          <label for="base">Локальный адрес с портом</label
-          ><input id="base" /><a id="dashboard" target="_blank" rel="noreferrer"
-            >Открыть панель Jackett ↗</a
-          ><label for="key">API-ключ</label
-          ><input id="key" type="password" autocomplete="off" />
-          <p>Учётные записи трекеров подключаются в панели Jackett.</p>
-        </details>
         <p id="settingsMsg" role="status"></p>
         <button class="primary">Сохранить</button>
       </form>

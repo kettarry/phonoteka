@@ -143,16 +143,8 @@ function draw() {
         state.name + " · " + messages.join(" "),
         "sourcestatus",
       );
-      if (!state.pending) {
-        if (state.manual_url) {
-          const link = el("a", "Искать на сайте RuTracker ↗");
-          link.href = state.manual_url;
-          link.target = "_blank";
-          link.rel = "noreferrer";
-          row.append(" ", link);
-        }
+      if (!state.pending)
         row.append(button("Повторить", () => runSource(id, sequence)));
-      }
       statuses.push(row);
     }
     pending ||= state.pending;
@@ -184,7 +176,7 @@ async function runSource(id, current) {
       await post("search", { ...activeQuery, source: id })
     ).json();
     if (sequence !== current) return;
-    Object.assign(state, { manual_url: "" }, data);
+    Object.assign(state, data);
   } catch (e) {
     if (sequence === current) state.notes = [e.message];
   } finally {
@@ -232,13 +224,6 @@ function listSources() {
       box.onchange = () => (s.enabled = box.checked);
       label.append(box, " " + s.name);
       row.append(label);
-      if (!["librivox", "rutor", "rutracker", "kinozal"].includes(s.id))
-        row.append(
-          button("Удалить", () => {
-            editing = editing.filter((x) => x !== s);
-            listSources();
-          }),
-        );
       return row;
     }),
   );
@@ -247,43 +232,14 @@ $("settingsOpen").onclick = () => {
   if (!settings) return;
   editing = settings.sources.map((s) => ({ ...s }));
   listSources();
-  $("base").value = settings.base;
-  $("dashboard").href = settings.base;
-  $("key").value = "";
-  $("key").placeholder = settings.has_key
-    ? "Ключ сохранён"
-    : "Из панели Jackett";
   $("settingsMsg").textContent = "";
   $("settings").showModal();
 };
 $("close").onclick = () => $("settings").close();
-$("addSource").onclick = () => {
-  const id = $("newID").value.trim(),
-    name = $("newName").value.trim() || id;
-  if (
-    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id) ||
-    editing.some((s) => s.id === id)
-  ) {
-    $("settingsMsg").textContent = "Укажите новый ID индексатора из Jackett.";
-    return;
-  }
-  editing.push({ id, name, enabled: true });
-  $("newID").value = "";
-  $("newName").value = "";
-  $("settingsMsg").textContent = "";
-  listSources();
-};
 $("settingsForm").onsubmit = async (e) => {
   e.preventDefault();
   try {
-    settings = await (
-      await post("settings", {
-        base: $("base").value,
-        key: $("key").value,
-        sources: editing,
-      })
-    ).json();
-    $("key").value = "";
+    settings = await (await post("settings", { sources: editing })).json();
     $("settings").close();
     notify("Настройки сохранены.");
     if (activeQuery) search();

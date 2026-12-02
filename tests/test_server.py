@@ -47,37 +47,46 @@ class ServerTests(unittest.TestCase):
         conn.close()
         return response.status, data
 
-    def test_manual_search_link_only_on_failed_rutracker_search(self):
-        from urllib.parse import parse_qs, urlsplit
+    def test_previous_settings_only_show_supported_sources(self):
+        old = {"base": "http://127.0.0.1:9117", "key": "private-example", "sources": [
+            dict(id="rutracker", name="RuTracker", enabled=True),
+            dict(id="librivox", name="LibriVox", enabled=False),
+            dict(id="kinozal", name="Kinozal", enabled=False),
+            dict(id="custom", name="Другой", enabled=True),
+            dict(id="rutor", name="RuTor", enabled=True),
+        ]}
+        self.app.settings.path.write_text(json.dumps(old))
+        self.app.settings = Settings(self.directory)
+        cfg = json.loads(self.call("/api/settings")[1])
+        self.assertEqual(cfg, {"sources": [old["sources"][1], old["sources"][4]]})
+        self.assertEqual(set(self.app.sources()), {"rutor"})
+        failed = self.app.search({"source": "rutracker", "query": "Книга"})
+        self.assertTrue(failed["failed"])
+        self.assertNotIn("Jackett", str(failed))
+        self.assertNotIn("manual_url", failed)
+        self.assertEqual(self.call("/api/settings", cfg)[0], 200)
+        self.assertEqual(json.loads(self.app.settings.path.read_text()), cfg)
 
-        query = "Гарри Поттер & камень"
-        body = {"source": "rutracker", "query": query, "readers": []}
-        failed = {"items": [], "notes": ["Ошибка"], "failed": True}
-        for adapters in [{}, {"rutracker": self.fixture}]:
-            with patch.object(self.app, "sources", return_value=adapters), patch.object(
-                    self.app.library, "search", return_value=failed.copy()):
-                parts = urlsplit(self.app.search(body)["manual_url"])
-                self.assertEqual((parts.scheme, parts.netloc, parts.path),
-                                 ("https", "rutracker.org", "/forum/tracker.php"))
-                self.assertEqual(parse_qs(parts.query, encoding="cp1251"), {"nm": [query]})
-        with patch.object(self.app, "sources", return_value={"rutracker": self.fixture}):
-            self.assertNotIn("manual_url", self.app.search(body))
-        self.assertNotIn("manual_url", self.app.search(dict(body, source="kinozal")))
+    def test_only_new_profiles_enable_sources_by_default(self):
+        self.assertEqual(set(self.app.sources()), {"librivox", "rutor"})
+        for previous in ([], [dict(id="kinozal", name="Kinozal", enabled=True)]):
+            self.app.settings.path.write_text(json.dumps({"sources": previous}))
+            self.app.settings = Settings(self.directory)
+            self.assertEqual(self.app.sources(), {})
 
     def test_settings_and_local_access(self):
         _, data = self.call("/api/settings")
         cfg = json.loads(data)
-        cfg["key"] = "private-example"
-        cfg["sources"].append(dict(id="test-tracker", name="Тест", enabled=True))
+        self.assertEqual([s["id"] for s in cfg["sources"]], ["librivox", "rutor"])
+        cfg["sources"][0]["enabled"] = False
         self.assertEqual(self.call("/api/settings", cfg, {"Origin":"https://elsewhere.test"})[0], 403)
         self.assertEqual(self.call("/api/settings", cfg, {"X-Media-Search":""})[0], 403)
         self.assertEqual(self.call("/", headers={"Host":"elsewhere.test"})[0], 403)
         status, data = self.call("/api/settings", cfg)
         self.assertEqual(status, 200)
-        self.assertNotIn(cfg["key"].encode(), data)
-        self.assertEqual(Settings(self.directory).public()["sources"][-1]["name"], "Тест")
+        self.assertEqual(Settings(self.directory).snapshot(), cfg)
         self.assertEqual(self.app.settings.path.stat().st_mode & 0o777, 0o600)
-        cfg["base"] = "https://example.com:443"
+        cfg["sources"].append(dict(id="test-tracker", name="Тест", enabled=True))
         self.assertEqual(self.call("/api/settings", cfg)[0], 400)
 
     def test_search_download_retry(self):
@@ -92,6 +101,7 @@ class ServerTests(unittest.TestCase):
         status, response = self.call("/api/download", {"id":record["download"]})
         self.assertEqual(status, 422)
         self.assertIn("страницу сайта", json.loads(response)["error"])
+        self.assertNotIn("Jackett", json.loads(response)["error"])
         with patch.object(self.fixture, "download", side_effect=JackettError("Источник предлагает только magnet-ссылку.")):
             response = self.call("/api/download", {"id":record["download"]})[1]
             self.assertIn("magnet", json.loads(response)["error"])
