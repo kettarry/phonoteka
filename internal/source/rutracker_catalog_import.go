@@ -21,6 +21,10 @@ import (
 // Each stream can contain multiple newline-terminated category files. The archive publisher's
 // format is documented at https://github.com/andrew72ru/rutracker-yii2#data-format .
 func ImportRuTrackerCatalog(ctx context.Context, path string, inputs ...io.Reader) (int, error) {
+	return importRuTrackerCatalog(ctx, path, "", "", inputs)
+}
+
+func importRuTrackerCatalog(ctx context.Context, path, name, digest string, inputs []io.Reader) (int, error) {
 	temp, err := os.CreateTemp(filepath.Dir(path), ".rutracker-*.sqlite")
 	if err != nil {
 		return 0, err
@@ -29,7 +33,7 @@ func ImportRuTrackerCatalog(ctx context.Context, path string, inputs ...io.Reade
 	if err := temp.Close(); err != nil {
 		return 0, err
 	}
-	count, err := buildRuTrackerCatalog(ctx, temp.Name(), inputs)
+	count, err := buildRuTrackerCatalog(ctx, temp.Name(), name, digest, inputs)
 	if err != nil {
 		return 0, err
 	}
@@ -42,7 +46,7 @@ func ImportRuTrackerCatalog(ctx context.Context, path string, inputs ...io.Reade
 	return count, nil
 }
 
-func buildRuTrackerCatalog(ctx context.Context, path string, inputs []io.Reader) (int, error) {
+func buildRuTrackerCatalog(ctx context.Context, path, name, digest string, inputs []io.Reader) (int, error) {
 	db, err := openCatalog(path, "rw")
 	if err != nil {
 		return 0, err
@@ -71,6 +75,12 @@ func buildRuTrackerCatalog(ctx context.Context, path string, inputs []io.Reader)
 	}
 	if count == 0 {
 		return 0, errors.New("в каталоге нет раздач из разделов аудиокниг RuTracker")
+	}
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE snapshot (name TEXT NOT NULL, sha256 TEXT NOT NULL)"); err != nil {
+		return 0, err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO snapshot VALUES (?,?)", name, digest); err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

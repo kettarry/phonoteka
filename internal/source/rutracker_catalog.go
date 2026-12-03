@@ -35,6 +35,17 @@ func openCatalog(path, mode string) (*sql.DB, error) {
 	return sql.Open("sqlite3", u.String())
 }
 
+// RuTrackerCatalogVersion reads the identity committed with the searchable rows.
+func RuTrackerCatalogVersion(ctx context.Context, path string) (name, digest string, err error) {
+	db, err := openCatalog(path, "ro")
+	if err != nil {
+		return "", "", err
+	}
+	defer db.Close()
+	err = db.QueryRowContext(ctx, "SELECT name,sha256 FROM snapshot LIMIT 1").Scan(&name, &digest)
+	return name, digest, err
+}
+
 func catalogWords(term string) string {
 	words := strings.Fields(normalized(term))
 	for i, word := range words {
@@ -122,7 +133,7 @@ func (a *RuTrackerCatalog) Search(ctx context.Context, kind, query string, reade
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		return nil, nil, publicError("Не удалось открыть локальный каталог RuTracker. Проверьте, что индекс установлен.")
+		return nil, nil, publicError("Не удалось открыть локальный каталог RuTracker. При первом запуске Фонотека загружает его в фоне. Повторите поиск позже.")
 	}
 	defer rows.Close()
 	notes := []string{"Результаты из архивного каталога RuTracker. Текущее число сидов неизвестно."}
