@@ -1,0 +1,105 @@
+package source
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const ruList = `<table id="tor-tbl"><tbody><tr><td>1</td><td>+</td><td class="f-name-col"><div class="f-name"><a href="viewforum.php?f=402">Аудиокниги</a></div></td><td class="t-title-col"><div class="t-title"><a class="tLink" href="viewtopic.php?t=341">Одна книга</a></div></td><td class="u-name-col">Имя загрузившего</td><td class="tor-size" data-ts_text="1920"><a class="tr-dl" href="dl.php?t=341">Скачать</a></td><td><b>0</b></td><td>5</td></tr></tbody></table>`
+const ruPost = `<div class="post_body">Автор: Лев Толстой<br>Исполнитель: Пётр Иванов, Иван Петров<br>Язык: английский<br>Язык озвучки: русский<br>Продолжительность: 03:12:26</div><div class="post_body">Язык озвучки: английский</div>`
+
+func TestRuTrackerSearchDownload(t *testing.T) {
+	c := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "GET" || r.URL.Host != "rutracker.org" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Host)
+		}
+		switch r.URL.Path {
+		case "/forum/tracker.php":
+			if r.URL.Query().Get("nm") != "Пётр%Иванов" || !slices.Contains(strings.Split(r.URL.Query().Get("f"), ","), "402") {
+				t.Error("wrong params")
+			}
+			return response(ruList), nil
+		case "/forum/viewtopic.php":
+			if r.URL.Query().Get("t") != "341" {
+				t.Error("wrong card")
+			}
+			return response(ruPost), nil
+		case "/forum/dl.php":
+			if r.URL.Query().Get("t") != "341" {
+				t.Error("wrong file")
+			}
+			return response("metadata"), nil
+		default:
+			return nil, fmt.Errorf("unknown path")
+		}
+	})}
+	a := NewRuTracker(c)
+	rows, notes, e := a.Search(t.Context(), "audiobook", "", []string{"Пётр Иванов"})
+	if e != nil || len(rows) != 1 || len(notes) != 1 {
+		t.Fatalf("%+v %v %v", rows, notes, e)
+	}
+	it := rows[0]
+	if it.ID != "341" || it.Author != "Лев Толстой" || !slices.Equal(it.Readers, []string{"Пётр Иванов", "Иван Петров"}) || it.Size == nil || *it.Size != 1920 || it.Seeds == nil || *it.Seeds != 0 || it.Duration != "03:12:26" {
+		t.Fatalf("%+v", it)
+	}
+	b, e := a.Download(t.Context(), it.Torrent)
+	if string(b) != "metadata" || e != nil {
+		t.Fatalf("download: %q, %v", b, e)
+	}
+}
+
+func TestRuTrackerAccessAndScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, list, card string
+		items            int
+		failed           bool
+		hasTorrent       bool
+		knownSeeds       bool
+	}{
+		{"zero", `<table id="tor-tbl"><tr><td>Ничего не найдено</td></tr></table>`, "", 0, false, false, false},
+		{"session", `<form><input type="password"></form>`, "", 0, true, false, false},
+		{"broken markup", "changed", "", 0, true, false, false},
+		{"changed listing", `<table id="tor-tbl"><tr><td>changed</td></tr></table>`, "", 0, true, false, false},
+		{"foreign kind", strings.Replace(ruList, "f=402", "f=7", 1), ruPost, 0, false, false, false},
+		{"foreign language", ruList, strings.Replace(ruPost, "озвучки: русский", "озвучки: немецкий", 1), 0, false, false, false},
+		{"unknown language", ruList, `<div class="post_body">Книга</div><div class="post_body">Язык: русский</div>`, 1, false, false, true},
+		{"foreign link", strings.Replace(ruList, `href="dl.php`, `href="https://elsewhere.invalid/forum/dl.php`, 1), ruPost, 1, false, false, true},
+		{"other edition file", strings.Replace(ruList, "dl.php?t=341", "dl.php?t=342", 1), ruPost, 1, false, false, true},
+		{"missing seeds", strings.Replace(ruList, "<b>0</b>", "<b>1</b> дн.", 1), ruPost, 1, false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewRuTracker(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/forum/viewtopic.php" {
+					return response(tc.card), nil
+				}
+				return response(tc.list), nil
+			})})
+			items, _, e := a.Search(t.Context(), "audiobook", "книга", nil)
+			if (e != nil) != tc.failed || len(items) != tc.items {
+				t.Fatalf("items=%+v err=%v", items, e)
+			}
+			if tc.name == "unknown language" && items[0].Details["language_unverified"] != true {
+				t.Fatal(items)
+			}
+			if len(items) == 1 && ((items[0].Torrent != "") != tc.hasTorrent || (items[0].Seeds != nil) != tc.knownSeeds) {
+				t.Fatalf("%+v", items[0])
+			}
+		})
+	}
+}
+
+func TestRuTrackerRedirectRequiresLogin(t *testing.T) {
+	a := NewRuTracker(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		resp := response("")
+		resp.StatusCode = 302
+		resp.Header.Set("Location", "/forum/login.php?return=private")
+		return resp, nil
+	})})
+	_, _, err := a.Search(t.Context(), "audiobook", "книга", nil)
+	if err == nil || !strings.Contains(err.Error(), "вход") || strings.Contains(err.Error(), "private") {
+		t.Fatalf("public failure: %v", err)
+	}
+}
