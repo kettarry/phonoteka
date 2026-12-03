@@ -25,9 +25,10 @@ function notify(text) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => ($("notice").hidden = true), 6200);
 }
-async function post(path, body) {
+async function post(path, body, signal) {
   const response = await fetch("/api/" + path, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json", "X-Media-Search": "1" },
     body: JSON.stringify(body),
   });
@@ -96,7 +97,7 @@ async function download(item, b) {
     b.disabled = false;
   }
 }
-function record(item, source) {
+function record(item, source, sourceID) {
   const card = el("article", undefined, "record");
   card.append(
     el("span", source + (item.cached ? " · из индекса" : ""), "label"),
@@ -118,8 +119,25 @@ function record(item, source) {
   if (meta.length)
     card.append(el("p", meta.join(" · "), "metadata " + item.state));
   const actions = el("div", undefined, "actions");
+  if (item.page_url) {
+    const page = el("a", "Открыть на " + source, "dl");
+    page.href = item.page_url;
+    page.target = "_blank";
+    page.rel = "noopener noreferrer";
+    page.setAttribute("aria-label", item.title + " — открыть страницу раздачи на " + source + " в браузере");
+    page.onclick = async (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      try {
+        await post("browser", {source: sourceID, action: "release", id: item.release_id, page: item.page_url});
+      } catch (error) {
+        notify(error.message + " Ссылку можно открыть через контекстное меню.");
+      }
+    };
+    actions.append(page);
+  }
   if (item.download) {
-    const b = button("Скачать .torrent", () => download(item, b), "dl");
+    const b = button("Скачать .torrent", () => download(item, b), item.page_url ? "quiet" : "dl");
     actions.append(b);
   }
   if (item.direct) {
@@ -133,8 +151,9 @@ function record(item, source) {
 }
 function draw() {
   const statuses = [],
-    rows = [];
+    rows = [], candidates = [];
   let pending = false;
+  let incomplete = false;
   for (const [id, state] of searches) {
     const messages = state.pending ? ["Идёт поиск…"] : state.notes;
     if (messages.length) {
@@ -143,12 +162,14 @@ function draw() {
         state.name + " · " + messages.join(" "),
         "sourcestatus",
       );
-      if (!state.pending)
+      if (!state.pending && state.failed)
         row.append(button("Повторить", () => runSource(id, sequence)));
       statuses.push(row);
     }
     pending ||= state.pending;
-    for (const item of state.items) rows.push([item, state.name]);
+    incomplete ||= !state.pending && state.failed;
+    for (const item of state.items) rows.push([item, state.name, id]);
+    for (const item of state.candidates || []) candidates.push([item, state.name, id]);
   }
   rows.sort(
     ([a], [b]) =>
@@ -157,30 +178,41 @@ function draw() {
   );
   $("sourcesStatus").replaceChildren(...statuses);
   $("results").replaceChildren(
-    ...rows.map(([item, name]) => record(item, name)),
+    ...rows.map(([item, name, id]) => record(item, name, id)),
   );
-  $("count").textContent = "Найдено: " + rows.length;
-  $("empty").hidden = rows.length > 0;
+  $("unverified").hidden = !candidates.length;
+  $("unverifiedTitle").textContent = "Аудиокниги без отметки о русском языке (" + candidates.length + ")";
+  $("unverifiedResults").replaceChildren(...candidates.map(([item, name, id]) => record(item, name, id)));
+  $("count").textContent = "Найдено: " + (rows.length + candidates.length) + (incomplete ? " · поиск неполный" : "");
+  $("empty").hidden = rows.length + candidates.length > 0;
   $("empty").textContent = pending
     ? "Ожидаем ответы источников…"
-    : searches.size
-      ? "По этому запросу результатов пока нет."
-      : "Включите хотя бы один источник в настройках.";
+    : incomplete
+      ? "В доступной выдаче совпадений нет. Часть источников ответила с ошибкой."
+      : searches.size
+        ? "По этому запросу результатов пока нет."
+        : "Включите хотя бы один источник в настройках.";
 }
 async function runSource(id, current) {
   const state = searches.get(id);
+  state.request?.abort();
+  const request = new AbortController();
+  state.request = request;
   state.pending = true;
   draw();
   try {
     const data = await (
-      await post("search", { ...activeQuery, source: id })
+      await post("search", { ...activeQuery, source: id }, request.signal)
     ).json();
-    if (sequence !== current) return;
-    Object.assign(state, data);
+    if (sequence !== current || state.request !== request) return;
+    Object.assign(state, { manual_url: "", candidates: [] }, data);
   } catch (e) {
-    if (sequence === current) state.notes = [e.message];
+    if (sequence === current && state.request === request) {
+      state.failed = true;
+      state.notes = [e instanceof TypeError ? "Нет связи с локальной Фонотекой. Проверьте, запущено ли приложение." : e.message];
+    }
   } finally {
-    if (sequence === current) {
+    if (sequence === current && state.request === request) {
       state.pending = false;
       draw();
     }
@@ -198,6 +230,8 @@ function search() {
     mode: $("mode").value,
   };
   const current = ++sequence;
+  $("unverified").open = true;
+  for (const previous of searches.values()) previous.request?.abort();
   searches = new Map(
     settings.sources
       .filter((s) => s.enabled)
@@ -213,6 +247,70 @@ $("searchForm").onsubmit = (e) => {
   e.preventDefault();
   if (settings) search();
 };
+const sessionOperations = new Map();
+
+function sessionControls(source) {
+  const panel = el("div", undefined, "session-controls");
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", "Аккаунт " + source.name);
+  const status = el("span", "", "session-status");
+  status.setAttribute("role", "status");
+  const external = button("Войти на сайте", async () => {
+    external.disabled = true;
+    try {
+      const result = await (await post("browser", {source: source.id, action: "login"})).json();
+      $("settingsMsg").textContent = "Страница входа " + source.name + " открыта " + result.browser + ". Этот вход действует в браузере.";
+    } catch (error) {
+      $("settingsMsg").textContent = error.message;
+    } finally {
+      external.disabled = false;
+    }
+  });
+  const login = button("Подключить к поиску", () => change("login"));
+  const logout = button("Выйти", () => change("logout"));
+  const cancel = button("Отменить вход", () => sessionOperations.get(source.id)?.controller?.abort());
+  let saved = false;
+  function show(message) {
+    const operation = sessionOperations.get(source.id);
+    status.textContent = message;
+    login.disabled = logout.disabled = Boolean(operation);
+    login.textContent = saved ? "Переподключить" : "Подключить к поиску";
+    logout.hidden = !saved;
+    cancel.hidden = !operation?.controller;
+  }
+  async function observe(operation) {
+    try {
+      const result = await operation.promise;
+      saved = result.saved;
+      show(saved ? "Аккаунт подключён к поиску" : "Поиск без аккаунта");
+    } catch (error) {
+      show(operation.controller?.signal.aborted ? "Вход отменён." : error.message);
+    }
+  }
+  function change(action) {
+    if (sessionOperations.has(source.id)) return;
+    const controller = action === "login" ? new AbortController() : null;
+    const operation = { controller };
+    operation.promise = post("session", {source: source.id, action}, controller?.signal)
+      .then(r => r.json())
+      .then(result => {
+        if (searches.has(source.id)) runSource(source.id, sequence);
+        return result;
+      }).finally(() => sessionOperations.delete(source.id));
+    sessionOperations.set(source.id, operation);
+    show(controller ? "Завершите вход в окне трекера." : "Выходим…");
+    observe(operation);
+  }
+  panel.append(status, external, login, logout, cancel);
+  const pending = sessionOperations.get(source.id);
+  cancel.hidden = !pending?.controller;
+  login.disabled = logout.disabled = true;
+  logout.hidden = true;
+  status.textContent = pending ? "Операция с аккаунтом выполняется…" : "Проверяем вход…";
+  observe(pending || {promise: post("session", {source: source.id, action: "status"}).then(r => r.json())});
+  return panel;
+}
+
 function listSources() {
   $("sourceList").replaceChildren(
     ...editing.map((s) => {
@@ -224,6 +322,7 @@ function listSources() {
       box.onchange = () => (s.enabled = box.checked);
       label.append(box, " " + s.name);
       row.append(label);
+      if (settings.session_sources.includes(s.id)) row.append(sessionControls(s));
       return row;
     }),
   );

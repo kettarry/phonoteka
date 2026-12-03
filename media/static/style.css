@@ -306,3 +306,27 @@ a {
     gap: 8px;
   }
 }
+
+.source:has(.session-controls) {
+  flex-wrap: wrap;
+  border-bottom: 1px solid #d6dacd;
+}
+.session-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 5px 1.5rem;
+}
+.session-status {
+  flex: 1 1 10rem;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+dialog {
+  overscroll-behavior: contain;
+}
+
+#unverified { margin-block: 1.25rem; }
+#unverified summary { cursor: pointer; font-weight: 600; padding-block: .75rem; }

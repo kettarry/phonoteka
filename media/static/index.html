@@ -59,12 +59,16 @@
         <div id="sourcesStatus" aria-live="polite"></div>
         <p id="empty">Введите название, автора или имя чтеца.</p>
         <div id="results"></div>
+        <details id="unverified" hidden>
+          <summary id="unverifiedTitle"></summary>
+          <div id="unverifiedResults"></div>
+        </details>
       </section>
     </main>
-    <dialog id="settings">
+    <dialog id="settings" aria-labelledby="settingsTitle">
       <form id="settingsForm">
         <div class="sectionhead">
-          <h2>Источники поиска</h2>
+          <h2 id="settingsTitle">Источники поиска</h2>
           <button
             type="button"
             class="quiet"
