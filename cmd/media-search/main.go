@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"gitlab.com/kettary/media-search/internal/catalogupdate"
 	"gitlab.com/kettary/media-search/internal/httpapi"
 	"gitlab.com/kettary/media-search/internal/model"
 	"gitlab.com/kettary/media-search/internal/search"
@@ -51,15 +52,6 @@ func (a withCatalog) Search(ctx context.Context, kind, query string, readers []s
 	return append(items, extra...), notes, catalogErr
 }
 
-// Prefer a user-updated snapshot. Recheck on each query so imports take effect immediately.
-func catalogPath(profile, bundle string) string {
-	path := filepath.Join(profile, "rutracker-books.sqlite")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return filepath.Join(bundle, "rutracker-books.sqlite")
-	}
-	return path
-}
-
 func adapters(sessions *session.Manager, profile, bundle string) httpapi.Factory {
 	lv, rt := source.NewLibriVox(), source.NewRuTor()
 
@@ -86,7 +78,7 @@ func adapters(sessions *session.Manager, profile, bundle string) httpapi.Factory
 				site := source.NewKinozal(client)
 				return withCatalog{site, site.SearchCatalog, saved && statusErr == nil}, nil
 			case "rutracker":
-				catalog := source.NewRuTrackerCatalog(catalogPath(profile, bundle))
+				catalog := source.NewRuTrackerCatalog(catalogupdate.ActivePath(ctx, profile, bundle))
 				return withCatalog{source.NewRuTracker(client), catalog.Search, saved && statusErr == nil}, nil
 			default:
 				if statusErr != nil {
@@ -138,7 +130,19 @@ func run() error {
 	}
 	server := http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32768}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer stop()
+	updated := make(chan struct{})
+	go func() {
+		defer close(updated)
+		catalogupdate.Run(ctx, *dir, filepath.Dir(exe), func() bool {
+			for _, src := range prefs.Get().Sources {
+				if src.ID == "rutracker" {
+					return src.Enabled
+				}
+			}
+			return false
+		})
+	}()
+	defer func() { stop(); <-updated }()
 	server.BaseContext = func(net.Listener) context.Context { return ctx }
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(ln) }()
