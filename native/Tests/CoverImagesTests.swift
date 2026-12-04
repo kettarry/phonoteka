@@ -78,9 +78,17 @@ private final class RangeProtocol: URLProtocol {
   override func startLoading() {
     let url = request.url!
     let name = url.lastPathComponent
-    Self.queue.sync { Self.requests[url, default: []].append(request) }
+    let attempt = Self.queue.sync {
+      let range = request.value(forHTTPHeaderField: "Range")
+      Self.requests[url, default: []].append(request)
+      return Self.requests[url]!.filter { $0.value(forHTTPHeaderField: "Range") == range }.count
+    }
     guard let range = request.value(forHTTPHeaderField: "Range") else {
-      if name == "short.jpg" {
+      if ["prefix.jpg", "changed-prefix.jpg", "unvalidated-prefix.jpg"].contains(name) {
+        var fields = ["Content-Length": String(Self.png.count)]
+        if name != "unvalidated-prefix.jpg" { fields["ETag"] = #""original""# }
+        send(200, fields, Self.png.prefix(14796), timeOutAfterBody: name == "prefix.jpg")
+      } else if name == "short.jpg" {
         send(200, ["Content-Length": String(Self.png.count)], Self.png.prefix(100))
       } else {
         client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
@@ -90,6 +98,14 @@ private final class RangeProtocol: URLProtocol {
     let offsets = range.dropFirst("bytes=".count).split(separator: "-").map { Int($0)! }
     let file = name == "large-success.jpg" ? Self.largePNG : Self.png
     let start = offsets[0], end = min(offsets[1], file.count - 1)
+    if name == "large-success.jpg" && offsets[1] - start + 1 > 8192 {
+      client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+      return
+    }
+    if name == "unreachable.jpg" || name == "interrupted.jpg" && attempt == 1 {
+      client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+      return
+    }
     if name == "cancel.jpg" && start > 0 { return }
     if name == "ignored.jpg" || name == "replaced.jpg" && start > 0 {
       send(200, [:], ArtworkProtocol.png)
@@ -97,28 +113,36 @@ private final class RangeProtocol: URLProtocol {
     }
     var length = file.count
     if name == "oversized.jpg" { length = 4 * 1024 * 1024 + 1 }
-    if name == "budget.jpg" { length = 1024 * 1024 }
     if name == "length.jpg" && start > 0 { length += 1 }
     let declaredStart = name == "offset.jpg" && start > 0 ? start - 1 : start
     var fields = ["Content-Range": "bytes \(declaredStart)-\(end)/\(length)", "ETag": #""original""#]
     var payload = file.subdata(in: start..<(end + 1))
     switch name {
-    case "changed.jpg" where start > 0: fields["ETag"] = #""new""#
+    case "changed.jpg" where start > 0, "changed-prefix.jpg": fields["ETag"] = #""new""#
+    case "equivalent-tags.jpg": fields["ETag"] = start == 0 ? #""K""# : #""K""#
     case "weak.jpg": fields["ETag"] = #"W/"original""#
     case "missing.jpg" where start > 0: fields["ETag"] = nil
     case "truncated.jpg" where start > 0: payload.removeLast()
+    case "short-range.jpg" where start > 0 && attempt == 1: payload.removeLast()
     case "compressed.jpg": fields["Content-Encoding"] = "gzip"
     default: break
     }
     send(206, fields, payload)
   }
 
-  private func send(_ status: Int, _ headers: [String: String], _ payload: Data) {
+  private func send(_ status: Int, _ headers: [String: String], _ payload: Data, timeOutAfterBody: Bool = false) {
     let response = HTTPURLResponse(url: request.url!, statusCode: status,
       httpVersion: "HTTP/1.1", headerFields: headers)!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: payload)
-    client?.urlProtocolDidFinishLoading(self)
+    if timeOutAfterBody {
+      // Give URLSession time to deliver the bytes before interrupting the open response.
+      Self.queue.asyncAfter(deadline: .now() + .milliseconds(200)) {
+        self.client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+      }
+    } else {
+      client?.urlProtocolDidFinishLoading(self)
+    }
   }
 
   override func stopLoading() {
@@ -134,32 +158,57 @@ struct CoverImagesTests {
     config.protocolClasses = [RangeProtocol.self]
     let images = CoverImages(configuration: config)
     let base = URL(string: "https://i129.fastpic.org/big/2026/")!
-    for name in ["recovered.jpg", "short.jpg", "ignored.jpg", "replaced.jpg", "large-success.jpg"] {
+    let firstChunk = "bytes=0-8191"
+    for name in ["large-success.jpg", "recovered.jpg", "short.jpg", "ignored.jpg", "replaced.jpg",
+      "prefix.jpg", "unvalidated-prefix.jpg", "interrupted.jpg", "short-range.jpg"] {
       let url = base.appendingPathComponent(name)
       let image = try await images.image(for: url)
       let fullReplacement = name == "ignored.jpg" || name == "replaced.jpg"
       precondition(image?.width == (fullReplacement || name == "large-success.jpg" ? 256 : 96), name)
       let requests = RangeProtocol.queue.sync { RangeProtocol.requests[url]! }
       precondition(requests[0].value(forHTTPHeaderField: "Range") == nil)
-      precondition(requests[1].value(forHTTPHeaderField: "Range") == "bytes=0-8191")
+      precondition(requests.allSatisfy { $0.value(forHTTPHeaderField: "Accept-Encoding") == "identity" })
+      if name == "prefix.jpg" {
+        precondition(requests.count == 2 && requests[1].value(forHTTPHeaderField: "Range")
+          == "bytes=14796-\(RangeProtocol.png.count - 1)")
+        precondition(requests[1].value(forHTTPHeaderField: "If-Range") == #""original""#)
+        continue
+      }
+      precondition(requests[1].value(forHTTPHeaderField: "Range") == firstChunk)
       precondition(requests[1].value(forHTTPHeaderField: "If-Range") == nil)
       if !fullReplacement {
         if name == "large-success.jpg" {
-          precondition(RangeProtocol.largePNG.count > 24 * 8192 && requests.count == 25)
+          let parts = (RangeProtocol.largePNG.count + 8191) / 8192
+          precondition(parts > 24 && requests.count == 1 + parts)
+        } else if name == "interrupted.jpg" || name == "short-range.jpg" {
+          // A timeout before headers or a truncated 206 retries the same offset.
+          var expected: [String] = []
+          for start in stride(from: 0, to: RangeProtocol.png.count, by: 8192) {
+            let end = min(start + 8192, RangeProtocol.png.count) - 1
+            let range = "bytes=\(start)-\(end)"
+            expected.append(range)
+            if name == "interrupted.jpg" || start > 0 { expected.append(range) }
+          }
+          precondition(requests.dropFirst().compactMap { $0.value(forHTTPHeaderField: "Range") } == expected)
         } else {
           precondition(requests.count == 1 + (RangeProtocol.png.count + 8191) / 8192)
         }
-        precondition(requests.dropFirst(2).allSatisfy {
+        precondition(requests.dropFirst().filter { $0.value(forHTTPHeaderField: "Range") != firstChunk }.allSatisfy {
           $0.value(forHTTPHeaderField: "If-Range") == #""original""#
         })
       }
     }
-    for name in ["oversized.jpg", "budget.jpg", "offset.jpg", "length.jpg", "weak.jpg",
-      "changed.jpg", "missing.jpg", "truncated.jpg", "compressed.jpg"] {
+    for name in ["oversized.jpg", "unreachable.jpg", "offset.jpg", "length.jpg", "weak.jpg",
+      "changed.jpg", "changed-prefix.jpg", "equivalent-tags.jpg", "missing.jpg", "truncated.jpg", "compressed.jpg"] {
       let url = base.appendingPathComponent(name)
       let image = try? await images.image(for: url)
       precondition(image == nil, name)
-      precondition(RangeProtocol.queue.sync { RangeProtocol.requests[url]!.count <= 3 })
+      let attempts = RangeProtocol.queue.sync { RangeProtocol.requests[url]!.count }
+      if name == "unreachable.jpg" || name == "truncated.jpg" {
+        precondition(attempts == (name == "unreachable.jpg" ? 4 : 5), name)
+      } else {
+        precondition(attempts <= 3, name)
+      }
     }
     let url = base.appendingPathComponent("cancel.jpg")
     let task = Task { try await images.image(for: url) }

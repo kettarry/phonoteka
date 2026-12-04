@@ -167,20 +167,26 @@ actor CoverImages {
   private func fetch(_ url: URL) async throws -> CGImage? {
     let fastpic = CoverAddress.isFastpicFile(url)
     var request = URLRequest(url: url)
-    if fastpic { request.timeoutInterval = 3 }
+    if fastpic {
+      request.timeoutInterval = 3
+      request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+    }
+    let prefix: FastpicPrefix?
     do {
-      guard let (_, data) = try await read(request) else { return nil }
+      guard let (_, data) = try await read(request, retainFastpicPrefix: fastpic) else { return nil }
       return thumbnail(data)
-    } catch let error as URLError {
-      guard fastpic, error.code == .timedOut || error.code == .networkConnectionLost else { throw error }
+    } catch let partial as FastpicPrefix {
+      prefix = partial
+    } catch let error as URLError where fastpic && Self.isInterrupted(error) {
+      prefix = nil
     }
 
     // Some Fastpic servers send the headers and only the beginning of the file.
     try Task.checkCancellation()
     let data = try await withThrowingTaskGroup(of: Data?.self) { group in
-      group.addTask { try await self.readRanges(url) }
+      group.addTask { try await self.readRanges(url, prefix: prefix) }
       group.addTask {
-        try await Task.sleep(for: .seconds(12))
+        try await Task.sleep(for: .seconds(120))
         throw URLError(.timedOut)
       }
       defer { group.cancelAll() }
@@ -189,7 +195,28 @@ actor CoverImages {
     return data.flatMap(thumbnail)
   }
 
-  private func read(_ request: URLRequest, rangeLimit: Int? = nil) async throws -> (HTTPURLResponse, Data)? {
+  private struct FastpicPrefix: Error {
+    let data: Data
+    let length: Int
+    let validator: String
+  }
+
+  private static func isInterrupted(_ error: URLError) -> Bool {
+    [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code)
+  }
+
+  // Only a strong entity tag proves that independently fetched byte ranges belong together.
+  private static func strongETag(_ http: HTTPURLResponse) -> String? {
+    guard let tag = http.value(forHTTPHeaderField: "ETag"), tag.utf8.count >= 2,
+      tag.utf8.first == 34, tag.utf8.last == 34,
+      tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) || $0 >= 128 })
+    else { return nil }
+    return tag
+  }
+
+  private func read(_ request: URLRequest, rangeLimit: Int? = nil, retainFastpicPrefix: Bool = false)
+    async throws -> (HTTPURLResponse, Data)?
+  {
     try Task.checkCancellation()
     let (bytes, response) = try await session.bytes(for: request)
     defer { bytes.task.cancel() }
@@ -205,65 +232,72 @@ actor CoverImages {
     guard response.expectedContentLength <= limit else { return nil }
     return try await withTaskCancellationHandler {
       var data = Data()
-      for try await byte in bytes {
-        guard data.count < limit else { return nil }
-        data.append(byte)
-      }
-      try Task.checkCancellation()
       let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
-      if (encoding == nil || encoding == "identity"), response.expectedContentLength >= 0,
-        data.count != response.expectedContentLength {
-        throw URLError(.networkConnectionLost)
+      let identity = encoding == nil || encoding == "identity"
+      do {
+        for try await byte in bytes {
+          guard data.count < limit else { return nil }
+          data.append(byte)
+        }
+        try Task.checkCancellation()
+        if identity, response.expectedContentLength >= 0, data.count != response.expectedContentLength {
+          throw URLError(.networkConnectionLost)
+        }
+        return (http, data)
+      } catch let error as URLError where retainFastpicPrefix && Self.isInterrupted(error) {
+        try Task.checkCancellation()
+        guard identity, !data.isEmpty, data.count < response.expectedContentLength,
+          let validator = Self.strongETag(http)
+        else { throw error }
+        throw FastpicPrefix(data: data, length: Int(response.expectedContentLength), validator: validator)
       }
-      return (http, data)
     } onCancel: {
       bytes.task.cancel()
     }
   }
 
-  private func readRanges(_ url: URL) async throws -> Data? {
-    let smallChunk = 8192
-    let maxRequests = 24
-    var data = Data()
-    var total: Int?
-    var validator: String?
-    for part in 0..<maxRequests {
+  private func readRanges(_ url: URL, prefix: FastpicPrefix?) async throws -> Data? {
+    // Larger range responses can stall at the same offset as a full-file transfer.
+    let chunk = 8192
+    var data = prefix?.data ?? Data()
+    var total = prefix?.length
+    var validator = prefix?.validator
+    var retries = 0
+    while data.count < (total ?? byteLimit) {
       let start = data.count
-      let requestsLeft = maxRequests - part
-      // Short illustrations work with 8 KiB parts. For larger ones, fit the remaining bytes
-      // into the same request budget, up to the ordinary 4 MiB cover limit.
-      let chunk = total.map { max(smallChunk, ($0 - start + requestsLeft - 1) / requestsLeft) } ?? smallChunk
       let end = min(start + chunk, total ?? byteLimit) - 1
-      var request = URLRequest(url: url)
+      var request = URLRequest(url: url, timeoutInterval: 5)
       request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
       request.setValue("bytes=\(start)-\(end)", forHTTPHeaderField: "Range")
       request.setValue(validator, forHTTPHeaderField: "If-Range")
-      guard let (http, payload) = try await read(request, rangeLimit: chunk) else { return nil }
-      // A server can ignore Range or send a complete new version in response to If-Range.
-      if http.statusCode == 200 { return payload }
-      let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
-      guard encoding == nil || encoding == "identity",
-        let header = http.value(forHTTPHeaderField: "Content-Range"),
-        let suffix = header.split(separator: "/").last, let length = Int(suffix),
-        length > start, length <= byteLimit, total == nil || total == length
-      else { return nil }
-      let last = min(end, length - 1)
-      guard header == "bytes \(start)-\(last)/\(length)", payload.count == last - start + 1
-      else { return nil }
-      if start > 0 || last + 1 < length {
-        // If-Range requires a strong entity tag, quoted with no embedded quotes or controls.
-        guard let tag = http.value(forHTTPHeaderField: "ETag"), tag.utf8.count >= 2,
-          tag.utf8.first == 34, tag.utf8.last == 34,
-          tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) || $0 >= 128 }),
-          validator == nil || validator == tag
+      do {
+        guard let (http, payload) = try await read(request, rangeLimit: chunk) else { return nil }
+        // A server can ignore Range or send a complete new version in response to If-Range.
+        if http.statusCode == 200 { return payload }
+        let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
+        guard encoding == nil || encoding == "identity",
+          let header = http.value(forHTTPHeaderField: "Content-Range"),
+          let suffix = header.split(separator: "/").last, let length = Int(suffix),
+          length > start, length <= byteLimit, total == nil || total == length
         else { return nil }
-        validator = tag
+        let last = min(end, length - 1)
+        guard header == "bytes \(start)-\(last)/\(length)", payload.count <= last - start + 1
+        else { return nil }
+        guard payload.count == last - start + 1 else { throw URLError(.networkConnectionLost) }
+        if start > 0 || last + 1 < length {
+          guard let tag = Self.strongETag(http) else { return nil }
+          if let validator, !validator.utf8.elementsEqual(tag.utf8) { return nil }
+          validator = tag
+        }
+        total = length
+        data.append(payload)
+        retries = 0
+      } catch let error as URLError where Self.isInterrupted(error) && retries < 2 {
+        retries += 1
+        try await Task.sleep(for: .milliseconds(200 * retries))
       }
-      total = length
-      data.append(payload)
-      if data.count == length { return data }
     }
-    return nil
+    return data
   }
 
   private func thumbnail(_ data: Data) -> CGImage? {
