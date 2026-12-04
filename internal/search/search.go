@@ -20,6 +20,11 @@ import (
 )
 
 type Recording struct {
+	// Native metadata is kept out of the existing HTTP response.
+	SourceItemID string   `json:"-"`
+	Observed     *float64 `json:"-"`
+	Origin       string   `json:"-"`
+
 	Kind      string         `json:"kind"`
 	Title     string         `json:"title"`
 	Author    string         `json:"author"`
@@ -124,11 +129,15 @@ func seedStatus(seeds *int64, observed *float64, now time.Time) (string, string)
 
 var durationTag = regexp.MustCompile(`(?i)</?[a-z][^>]*>`)
 
+var librivoxSlug = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,255}$`)
 var releaseID = regexp.MustCompile(`^[0-9]{1,16}$`)
 
 // ReleasePage uses the public topic ID. A download token may refer to a
 // different attachment or carry account information.
 func ReleasePage(source, id, listedURL string) string {
+	if source == "librivox" && librivoxSlug.MatchString(id) {
+		return "https://librivox.org/" + id + "/"
+	}
 	if !releaseID.MatchString(id) {
 		return ""
 	}
@@ -255,6 +264,15 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 			}
 			state, status := seedStatus(item.Seeds, item.Observed, now)
 			r := Recording{Kind: kind, Title: item.Title, Author: item.Author, Readers: item.Readers, Matched: matched, Size: item.Size, SizeLabel: item.SizeLabel, Duration: item.Duration, Direct: archive(item.Direct), State: state, Status: status, Seeds: item.Seeds, Cached: fromCache, Details: item.Details}
+			r.SourceItemID, r.Observed = item.ID, item.Observed
+			switch {
+			case fromCache:
+				r.Origin = "index"
+			case item.Details["origin"] == "catalog":
+				r.Origin = "catalog"
+			default:
+				r.Origin = "site"
+			}
 			r.PageURL = ReleasePage(source, item.ID, item.PageURL)
 			if r.PageURL != "" {
 				r.ReleaseID = item.ID

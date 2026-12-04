@@ -110,7 +110,7 @@ func (a *RuTracker) candidates(ctx context.Context, term string, _ bool) ([]cand
 	}
 	if table == nil {
 		if loginForm(doc) {
-			return nil, publicError("Для поиска требуется вход в RuTracker.")
+			return nil, LoginRequired("Для поиска требуется вход в RuTracker.")
 		}
 		if strings.Contains(strings.ToLower(blockText(doc)), "ничего не найдено") {
 			return nil, nil

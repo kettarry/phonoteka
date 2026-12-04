@@ -26,6 +26,16 @@ type publicError string
 func (e publicError) Error() string         { return string(e) }
 func (e publicError) PublicMessage() string { return string(e) }
 
+// LoginRequired reports an explicit authentication response from the tracker.
+type LoginRequired string
+
+func (e LoginRequired) Error() string         { return string(e) }
+func (e LoginRequired) PublicMessage() string { return string(e) }
+
+func accountTracker(host string) bool {
+	return host == "rutracker.org" || host == "kinozal.me" || host == "nnmclub.to"
+}
+
 type bookSource struct{ client *http.Client }
 
 func (bookSource) Supports(kind string) bool { return kind == "audiobook" }
@@ -54,14 +64,19 @@ func readRequest(c *http.Client, r *http.Request, limit int64) ([]byte, http.Hea
 	defer resp.Body.Close()
 	switch {
 	case strings.EqualFold(resp.Header.Get("cf-mitigated"), "challenge"):
-		return nil, nil, publicError("Cloudflare запросил проверку браузера для запроса Фонотеки. Вход в Chrome действует только на сайте.")
+		return nil, nil, publicError("Сайт запросил проверку браузера. Откройте раздачу или поиск в обычном браузере.")
 	case strings.HasPrefix(strings.ToLower(resp.Header.Get("Location")), "magnet:"):
 		return nil, nil, publicError("Источник предлагает только magnet-ссылку.")
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		if target, err := r.URL.Parse(resp.Header.Get("Location")); err == nil && target.Scheme == r.URL.Scheme && target.Host == r.URL.Host && strings.HasSuffix(target.Path, "/login.php") {
+			if accountTracker(r.URL.Hostname()) {
+				return nil, nil, LoginRequired("Источник запросил вход. Подключите аккаунт и повторите попытку.")
+			}
 			return nil, nil, publicError("Источник запросил вход. Откройте настройки аккаунта.")
 		}
 		return nil, nil, publicError("Источник перенаправил запрос на другую страницу.")
+	case resp.StatusCode == http.StatusUnauthorized && accountTracker(r.URL.Hostname()):
+		return nil, nil, LoginRequired("Источник запросил вход. Подключите аккаунт и повторите попытку.")
 	case resp.StatusCode == 401 || resp.StatusCode == 403:
 		return nil, nil, publicError("Источник отклонил запрос. Проверьте настройки доступа.")
 	case resp.StatusCode == 429:

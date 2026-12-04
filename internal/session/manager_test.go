@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -327,5 +329,19 @@ func TestSessionErrorsHaveSafeDistinctPublicMessages(t *testing.T) {
 			t.Fatal("unsafe or indistinguishable error", msg)
 		}
 		seen[msg] = true
+	}
+}
+
+func TestLegacyHelperOpenedBrowserForAnyTracker(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tracker-login")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 3\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	m := New(dir, path)
+	for _, id := range []string{"rutracker", "kinozal", "nnmclub"} {
+		if err := m.Login(t.Context(), id); !errors.Is(err, errExternal) || strings.Contains(err.Error(), "Kinozal") {
+			t.Fatal(id, err)
+		}
 	}
 }

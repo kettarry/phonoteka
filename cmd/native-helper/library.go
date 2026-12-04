@@ -1,41 +1,32 @@
 package main
 
 import (
+	"cmp"
 	"context"
-	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"maps"
+	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/torrent"
+	"gitlab.com/kettary/media-search/internal/search"
+	"gitlab.com/kettary/media-search/internal/store"
 )
 
 type download struct {
-	address string
-	ext     string
-	fixture bool
-}
-
-func bookFile(item model.Item) download {
-	if u, err := url.Parse(item.Direct); err == nil {
-		switch ext := strings.ToLower(path.Ext(u.Path)); ext {
-		case ".m4b", ".zip":
-			return download{address: item.Direct, ext: ext}
-		}
-	}
-	if item.Torrent != "" {
-		return download{address: item.Torrent, ext: ".torrent"}
-	}
-	return download{}
+	source, address, ext, torrent, topic string
+	expires                              time.Time
 }
 
 func filename(title, ext string) string {
@@ -57,88 +48,6 @@ func filename(title, ext string) string {
 		}
 	}
 	return name + ext
-}
-
-func (h *helper) results(ctx context.Context, id, label string, items []model.Item) error {
-	rows := make([]recording, 0, len(items))
-	pending := make(map[string]download)
-	// Reserve room for the envelope, including the escaped 128-byte request ID.
-	const maxFrame = 2 << 20 // Also enforced by the Swift pipe reader.
-	frameSize := 1024
-	for _, it := range items {
-		key := rand.Text()
-		f := bookFile(it)
-		r := recording{ID: key, Title: it.Title, Author: it.Author, Readers: it.Readers, Duration: it.Duration}
-		if h.fixture {
-			f = download{fixture: true, ext: ".torrent"}
-		}
-		if f.ext != "" {
-			r.Filename = filename(it.Title, f.ext)
-			pending[key] = f
-		}
-		encoded, err := json.Marshal(r)
-		if err != nil {
-			return err
-		}
-		frameSize += len(encoded) + 1
-		if frameSize > maxFrame {
-			return errors.New("Источник вернул слишком большой ответ. Уточните запрос.")
-		}
-		rows = append(rows, r)
-	}
-	h.mu.Lock()
-	if ctx.Err() != nil || h.searchID != id {
-		h.mu.Unlock()
-		return context.Canceled
-	}
-	maps.Copy(h.downloads, pending)
-	h.mu.Unlock()
-	h.emit(event{Type: "results", ID: id, Source: label, Items: &rows})
-	return nil
-}
-
-func (h *helper) search(ctx context.Context, r request) error {
-	if h.fixture {
-		if err := h.results(ctx, r.ID, "Тестовая библиотека", []model.Item{{Title: "Детство", Author: "Лев Толстой", Readers: []string{"Первый чтец"}}}); err != nil {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
-		return h.results(ctx, r.ID, "Тестовый каталог", []model.Item{{Title: "Детство. Второе исполнение", Author: "Лев Толстой", Readers: []string{"Второй чтец"}}})
-	}
-	items, _, err := h.library.Search(ctx, "audiobook", r.Query, nil)
-	if e := h.results(ctx, r.ID, "LibriVox", items); e != nil {
-		return e
-	}
-	return err
-}
-
-const fixtureTorrent = "d4:infod6:lengthi1e4:name11:fixture.txt12:piece lengthi16384e6:pieces20:01234567890123456789ee"
-
-func (h *helper) copyFile(ctx context.Context, f download, w *os.File) error {
-	if f.ext != ".torrent" {
-		return h.library.WriteAudio(ctx, f.address, w)
-	}
-	var b []byte
-	if f.fixture {
-		b = []byte(fixtureTorrent)
-	} else {
-		var err error
-		b, err = h.library.Download(ctx, f.address)
-		if err != nil {
-			return err
-		}
-	}
-	if err := torrent.Validate(b); err != nil {
-		return err
-	}
-	if _, err := w.Write(b); err != nil {
-		return errors.New("Не удалось записать файл. Проверьте свободное место и доступ к папке.")
-	}
-	return nil
 }
 
 // Keep the destination intact until download, validation and close have succeeded.
@@ -165,8 +74,20 @@ func atomicSave(ctx context.Context, destination string, write func(*os.File) er
 	}
 	conflict := errors.New("Файл назначения изменился. Выберите имя для сохранения ещё раз.")
 	if before == nil {
-		// A hard link publishes the complete file only if the name is still free.
-		err = os.Link(f.Name(), destination)
+		err = publishNew(f.Name(), destination)
+		if errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.ENOSYS) {
+			// exFAT on macOS rejects RENAME_EXCL. Copy the validated file to an
+			// exclusively created descriptor; a competing path is never replaced.
+			input, openErr := os.Open(f.Name())
+			if openErr != nil {
+				return errors.New("Не удалось прочитать подготовленный файл.")
+			}
+			defer input.Close()
+			err = copyExclusive(ctx, input, destination)
+		}
+		if errors.Is(err, errPartialCopy) {
+			return err
+		}
 		if errors.Is(err, os.ErrExist) {
 			return conflict
 		}
@@ -179,6 +100,243 @@ func atomicSave(ctx context.Context, destination string, write func(*os.File) er
 	}
 	if err != nil {
 		return errors.New("Не удалось сохранить файл. Выберите другую папку.")
+	}
+	return nil
+}
+
+type cancellableReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r cancellableReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+var errPartialCopy = errors.New("В выбранной папке могла остаться неполная копия файла.")
+
+// An exFAT target is visible while copying. After exclusive creation, release
+// unused space on our open descriptor only. Never unlink the public pathname:
+// another process can replace it between an identity check and unlink.
+func copyExclusive(ctx context.Context, src io.Reader, destination string) error {
+	target, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(target, cancellableReader{ctx, src})
+	if err == nil {
+		err = target.Sync()
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		_ = target.Truncate(0)
+		_ = target.Close()
+		if ctx.Err() != nil {
+			return fmt.Errorf("Сохранение отменено. %w", errPartialCopy)
+		}
+		return fmt.Errorf("Не удалось завершить копирование. %w", errPartialCopy)
+	}
+	ours, statErr := target.Stat()
+	current, pathErr := os.Lstat(destination)
+	closeErr := target.Close()
+	if statErr != nil || pathErr != nil || !os.SameFile(ours, current) {
+		return fmt.Errorf("Файл назначения изменился во время копирования. %w", errPartialCopy)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("Не удалось завершить запись файла. %w", errPartialCopy)
+	}
+	return nil
+}
+
+func (h *helper) search(ctx context.Context, r request) error {
+	if r.Mode == "" {
+		r.Mode = "all"
+	}
+	result, err := h.service.Find(ctx, r.Source, r.Query, r.Readers, r.Mode)
+	if err != nil {
+		return err
+	}
+	return h.results(ctx, r.ID, r.Source, result)
+}
+
+func (h *helper) results(ctx context.Context, id, sourceID string, result search.Result) error {
+	rows := make([]recording, 0, len(result.Items)+len(result.Candidates))
+	pending := make(map[string]download)
+	if result.Notes == nil {
+		result.Notes = []string{}
+	}
+	e := event{V: protocolVersion, Type: "results", ID: id, Source: sourceID, Items: &rows, Failed: &result.Failed, Notes: &result.Notes}
+	// The Swift pipe reader rejects lines larger than 2 MiB. Count each row
+	// before assembling the full event to bound memory used for encoding.
+	const maxFrame = 2 << 20
+	frameError := errors.New("Источник вернул слишком большой ответ. Уточните запрос.")
+	envelope, err := json.Marshal(e)
+	if err != nil || len(envelope) > maxFrame {
+		return frameError
+	}
+	frameSize := len(envelope)
+	for group, items := range [][]search.Recording{result.Items, result.Candidates} {
+		for _, it := range items {
+			digest := sha256.Sum256([]byte(sourceID + "\x00" + it.SourceItemID))
+			key := hex.EncodeToString(digest[:])
+			r := recording{ID: key, Title: it.Title, Author: it.Author, Readers: it.Readers, Matched: it.Matched, Duration: it.Duration, Size: it.Size, Seeds: it.Seeds, Observed: it.Observed, Origin: it.Origin, Candidate: group == 1, Page: it.PageURL}
+			f := download{source: sourceID, torrent: it.Download, expires: time.Now().Add(24 * time.Hour)}
+			if sourceID == "librivox" && it.Direct != "" && group == 0 {
+				if u, err := url.Parse(it.Direct); err == nil {
+					switch ext := strings.ToLower(path.Ext(u.Path)); ext {
+					case ".zip", ".m4b":
+						f.address, f.ext = it.Direct, ext
+					}
+				}
+			}
+			if !r.Candidate && it.Download == "" && (sourceID == "rutracker" || sourceID == "kinozal") &&
+				(it.Origin == "catalog" || it.Details["origin"] == "catalog") &&
+				it.PageURL != "" && it.PageURL == search.ReleasePage(sourceID, it.SourceItemID, "") {
+				f.topic = it.SourceItemID
+				r.RequiresLogin = true
+			}
+			if f.address != "" {
+				r.Filename = filename(it.Title, f.ext)
+			}
+			if (f.torrent != "" || f.topic != "") && group == 0 {
+				if r.Filename == "" {
+					r.Filename = filename(it.Title, ".torrent")
+				} else {
+					r.TorrentFilename = filename(it.Title, ".torrent")
+				}
+			}
+			if r.Filename != "" {
+				pending[key] = f
+			}
+			encoded, err := json.Marshal(r)
+			frameSize += len(encoded) + 1
+			if err != nil || frameSize > maxFrame {
+				return frameError
+			}
+			rows = append(rows, r)
+		}
+	}
+	h.mu.Lock()
+	if ctx.Err() != nil || h.searches[sourceID] != id {
+		h.mu.Unlock()
+		return context.Canceled
+	}
+	// Swift can stop a request after its results were written to the pipe but
+	// before they were applied. Keep the recent actions for rows still on screen.
+	retainActions(pending, h.downloads[sourceID], time.Now())
+	h.downloads[sourceID] = pending
+	h.mu.Unlock()
+	h.emit(e)
+	return nil
+}
+
+// Always keep the latest complete batch. Bound older actions independently so
+// a slow or cancelled UI can still act on a previous batch without an unbounded cache.
+func retainActions(current, previous map[string]download, now time.Time) {
+	const maxPrevious = 8192
+	keys := make([]string, 0, len(previous))
+	for key, action := range previous {
+		if _, ok := current[key]; !ok && now.Before(action.expires) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) > maxPrevious {
+		slices.SortFunc(keys, func(a, b string) int {
+			return cmp.Or(previous[b].expires.Compare(previous[a].expires), strings.Compare(a, b))
+		})
+		keys = keys[:maxPrevious]
+	}
+	for _, key := range keys {
+		current[key] = previous[key]
+	}
+}
+
+func (h *helper) save(ctx context.Context, r request, file download) error {
+	if time.Now().After(file.expires) {
+		return search.ErrRefresh
+	}
+	if !slices.ContainsFunc(h.service.Settings().Sources, func(s store.Source) bool { return s.ID == file.source && s.Enabled }) {
+		return errors.New("Источник выключен. Включите его и повторите поиск.")
+	}
+	switch r.Kind {
+	case "", "audio":
+		if file.address != "" {
+			break
+		}
+		if r.Kind == "audio" {
+			return search.ErrRefresh
+		}
+		fallthrough
+	case "torrent":
+		if file.torrent == "" && file.topic == "" {
+			return search.ErrRefresh
+		}
+		file.address = ""
+	default:
+		return errors.New("Выберите формат загрузки.")
+	}
+	return atomicSave(ctx, r.Path, func(w *os.File) error {
+		// The source streams directly to a seekable file for structure checks.
+		// Read its byte count periodically; catalog size is only an estimate.
+		progressCtx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			ticker := time.NewTicker(300 * time.Millisecond)
+			defer ticker.Stop()
+			var last int64
+			for {
+				select {
+				case <-progressCtx.Done():
+					return
+				case <-ticker.C:
+					if info, err := w.Stat(); err == nil && info.Size() != last {
+						last = info.Size()
+						value := last
+						h.emit(event{Type: "progress", ID: r.ID, Bytes: &value})
+					}
+				}
+			}
+		}()
+		zero := int64(0)
+		h.emit(event{Type: "progress", ID: r.ID, Bytes: &zero})
+		err := h.copyFile(ctx, file, w)
+		stop()
+		<-done
+		if err == nil {
+			if info, e := w.Stat(); e == nil {
+				size := info.Size()
+				h.emit(event{Type: "progress", ID: r.ID, Bytes: &size, Total: &size})
+			}
+		}
+		return err
+	})
+}
+
+func (h *helper) copyFile(ctx context.Context, f download, dst *os.File) error {
+	if f.address != "" {
+		if h.fixture {
+			return writeFixtureZIP(dst)
+		}
+		return h.library.WriteAudio(ctx, f.address, dst)
+	}
+	var data []byte
+	var err error
+	if f.topic != "" {
+		data, err = h.service.CatalogTorrent(ctx, f.source, f.topic)
+	} else {
+		_, data, err = h.service.Torrent(ctx, f.torrent)
+	}
+	if err != nil {
+		return err
+	}
+	if n, err := dst.Write(data); err != nil || n != len(data) {
+		return errors.New("Не удалось записать файл. Проверьте свободное место и доступ к папке.")
 	}
 	return nil
 }

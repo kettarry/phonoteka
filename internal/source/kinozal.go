@@ -1,7 +1,6 @@
 package source
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"net/url"
@@ -116,6 +115,9 @@ func (a *Kinozal) Search(ctx context.Context, kind, query string, readers []stri
 			}
 		}
 		if credits == "" {
+			if loginForm(doc) {
+				return c.unavailableCard(LoginRequired("Для просмотра карточки требуется вход в Kinozal."))
+			}
 			return c.unavailableCard(publicError("Не удалось прочитать описание раздачи Kinozal."))
 		}
 		card := credits + "\n" + tech
@@ -132,12 +134,5 @@ func (a *Kinozal) Download(ctx context.Context, id string) ([]byte, error) {
 	if !topicNumber.MatchString(id) {
 		return nil, publicError("Обновите поиск для скачивания раздачи Kinozal.")
 	}
-	data, _, err := read(ctx, a.client, kinozalSite+"/download.php?id="+id, maxTorrent)
-	if err != nil {
-		return nil, err
-	}
-	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("<")) {
-		return nil, publicError("Kinozal вернул страницу сайта. Проверьте вход в настройках источника.")
-	}
-	return data, nil
+	return forumDownload(ctx, a.client, kinozalSite+"/download.php?id="+id, "Kinozal")
 }

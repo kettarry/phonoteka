@@ -1,0 +1,501 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		090830C104512E3E8DB9BB77 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010ABE1ECC14E06D82D30EA2 /* SettingsWindow.swift */; };
+		149765282091319570662013 /* SearchState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21316933BE25325DC86C8795 /* SearchState.swift */; };
+		49709220248FD2559BEA12B8 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */; };
+		4C9A73E4E0AFB72536E3C4BD /* SearchWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37122F18E399107411C9711 /* SearchWindow.swift */; };
+		6068A30349D819965716364A /* Phonoteka.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEDD1514174A502492AB2DA7 /* Phonoteka.swift */; };
+		619686C17E1395F6917BF8B3 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEC21B8D2A3A5BD236A5936E /* Library.swift */; };
+		9AD67E8CBFB9E66AB3BA01CA /* HelperClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04098C09D6E52C43E0187B13 /* HelperClient.swift */; };
+		B740F98A6DDB1F4814222C94 /* LibraryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C3A4D32E3611136556E9C2 /* LibraryUITests.swift */; };
+		E14E48CBB1E7C2EEAE7AFF1C /* BookDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */; };
+		E60181217BFC99BB22FA7F11 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		37010441F380701BB81A2182 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DD2087181F60443228DB08AB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1C16AC9B9FF87A1DFE87CF8C;
+			remoteInfo = Phonoteka;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		010ABE1ECC14E06D82D30EA2 /* SettingsWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
+		04098C09D6E52C43E0187B13 /* HelperClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HelperClient.swift; sourceTree = "<group>"; };
+		14904E61E2F19B227698DFEE /* LibraryUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LibraryUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+		21316933BE25325DC86C8795 /* SearchState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchState.swift; sourceTree = "<group>"; };
+		3CEA3D790F44751836C4D77F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		42C3A4D32E3611136556E9C2 /* LibraryUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryUITests.swift; sourceTree = "<group>"; };
+		7347E87C19E173AFD8395883 /* Фонотека.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Фонотека.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookDetails.swift; sourceTree = "<group>"; };
+		BEC21B8D2A3A5BD236A5936E /* Library.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		F37122F18E399107411C9711 /* SearchWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchWindow.swift; sourceTree = "<group>"; };
+		FEDD1514174A502492AB2DA7 /* Phonoteka.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Phonoteka.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6AF74235E666892F173BE285 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E60181217BFC99BB22FA7F11 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F6E528A02E5F699073829992 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				49709220248FD2559BEA12B8 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1C0A680793AAE7E349D29462 /* Native window */ = {
+			isa = PBXGroup;
+			children = (
+				FEDD1514174A502492AB2DA7 /* Phonoteka.swift */,
+				04098C09D6E52C43E0187B13 /* HelperClient.swift */,
+				21316933BE25325DC86C8795 /* SearchState.swift */,
+				BEC21B8D2A3A5BD236A5936E /* Library.swift */,
+				F37122F18E399107411C9711 /* SearchWindow.swift */,
+				86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */,
+				010ABE1ECC14E06D82D30EA2 /* SettingsWindow.swift */,
+				3CEA3D790F44751836C4D77F /* Info.plist */,
+			);
+			name = "Native window";
+			path = native;
+			sourceTree = "<group>";
+		};
+		2317CBC25CE6C970C8E1F6F7 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		45390081573DF8E37271B2B1 = {
+			isa = PBXGroup;
+			children = (
+				DC8E713E690BDAF95984B6F3 /* Products */,
+				5AE3A0A85C7D59B1647E2356 /* Frameworks */,
+				1C0A680793AAE7E349D29462 /* Native window */,
+				FFE7B86878BBB14770B3A3E9 /* UI tests */,
+			);
+			sourceTree = "<group>";
+		};
+		5AE3A0A85C7D59B1647E2356 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				2317CBC25CE6C970C8E1F6F7 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		DC8E713E690BDAF95984B6F3 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7347E87C19E173AFD8395883 /* Фонотека.app */,
+				14904E61E2F19B227698DFEE /* LibraryUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FFE7B86878BBB14770B3A3E9 /* UI tests */ = {
+			isa = PBXGroup;
+			children = (
+				42C3A4D32E3611136556E9C2 /* LibraryUITests.swift */,
+			);
+			name = "UI tests";
+			path = packaging/macos/UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		04DC76EB3F01392A956B1879 /* LibraryUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 457F64529F2D5FE3354E7176 /* Build configuration list for PBXNativeTarget "LibraryUITests" */;
+			buildPhases = (
+				D68FC61C702163F4A20984D2 /* Sources */,
+				F6E528A02E5F699073829992 /* Frameworks */,
+				34F57FD6AC3B8E67A40E31C2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E14596AB286200D530E541A3 /* PBXTargetDependency */,
+			);
+			name = LibraryUITests;
+			productName = LibraryUITests;
+			productReference = 14904E61E2F19B227698DFEE /* LibraryUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		1C16AC9B9FF87A1DFE87CF8C /* Phonoteka */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F07827F1A579AC207F59C7E1 /* Build configuration list for PBXNativeTarget "Phonoteka" */;
+			buildPhases = (
+				C1A7D0C659F845B6C1978FEC /* Sources */,
+				6AF74235E666892F173BE285 /* Frameworks */,
+				4E59A4CD3E3851A23DAE46F9 /* Resources */,
+				211440002B5B4C450365CB84 /* Build and sign Go and WebKit helpers */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Phonoteka;
+			productName = Phonoteka;
+			productReference = 7347E87C19E173AFD8395883 /* Фонотека.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DD2087181F60443228DB08AB /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					04DC76EB3F01392A956B1879 = {
+						TestTargetID = 1C16AC9B9FF87A1DFE87CF8C;
+					};
+				};
+			};
+			buildConfigurationList = ADDF7CFCB510F0DB56650293 /* Build configuration list for PBXProject "Phonoteka" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 45390081573DF8E37271B2B1;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = DC8E713E690BDAF95984B6F3 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1C16AC9B9FF87A1DFE87CF8C /* Phonoteka */,
+				04DC76EB3F01392A956B1879 /* LibraryUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		34F57FD6AC3B8E67A40E31C2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E59A4CD3E3851A23DAE46F9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		211440002B5B4C450365CB84 /* Build and sign Go and WebKit helpers */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build and sign Go and WebKit helpers";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\ncd \"$SRCROOT\"\nexport SIGN_IDENTITY=\"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\nbash packaging/macos/build.sh components \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C1A7D0C659F845B6C1978FEC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6068A30349D819965716364A /* Phonoteka.swift in Sources */,
+				9AD67E8CBFB9E66AB3BA01CA /* HelperClient.swift in Sources */,
+				149765282091319570662013 /* SearchState.swift in Sources */,
+				619686C17E1395F6917BF8B3 /* Library.swift in Sources */,
+				4C9A73E4E0AFB72536E3C4BD /* SearchWindow.swift in Sources */,
+				E14E48CBB1E7C2EEAE7AFF1C /* BookDetails.swift in Sources */,
+				090830C104512E3E8DB9BB77 /* SettingsWindow.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D68FC61C702163F4A20984D2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B740F98A6DDB1F4814222C94 /* LibraryUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E14596AB286200D530E541A3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Phonoteka;
+			target = 1C16AC9B9FF87A1DFE87CF8C /* Phonoteka */;
+			targetProxy = 37010441F380701BB81A2182 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5BD47329A3E38C67970035F7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kettary.media-search.uitests";
+				PRODUCT_NAME = LibraryUITests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Phonoteka;
+			};
+			name = Debug;
+		};
+		6B766688B1737DDB582ED48A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kettary.media-search.uitests";
+				PRODUCT_NAME = LibraryUITests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = Phonoteka;
+			};
+			name = Release;
+		};
+		7554DDDFA60F867928E83316 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A9A29EA9E622DD658BE1D879 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXECUTABLE_NAME = Phonoteka;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = native/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kettary.media-search";
+				PRODUCT_NAME = "Фонотека";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		CEBDEB4CFF6F6FAB0F21B2F2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D445CC3671D345E7A7B7222D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXECUTABLE_NAME = Phonoteka;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = native/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.kettary.media-search";
+				PRODUCT_NAME = "Фонотека";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		457F64529F2D5FE3354E7176 /* Build configuration list for PBXNativeTarget "LibraryUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6B766688B1737DDB582ED48A /* Release */,
+				5BD47329A3E38C67970035F7 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ADDF7CFCB510F0DB56650293 /* Build configuration list for PBXProject "Phonoteka" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CEBDEB4CFF6F6FAB0F21B2F2 /* Debug */,
+				7554DDDFA60F867928E83316 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F07827F1A579AC207F59C7E1 /* Build configuration list for PBXNativeTarget "Phonoteka" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A9A29EA9E622DD658BE1D879 /* Release */,
+				D445CC3671D345E7A7B7222D /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DD2087181F60443228DB08AB /* Project object */;
+}

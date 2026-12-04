@@ -1,6 +1,7 @@
 package source
 
 import (
+	"bytes"
 	"context"
 	"golang.org/x/net/html"
 	"net/http"
@@ -58,7 +59,7 @@ func forumRelease(ctx context.Context, client *http.Client, c candidate, source,
 		return release{item: c.item(card)}
 	}
 	if loginForm(doc) {
-		return c.unavailableCard(publicError("Для просмотра карточки требуется вход в " + source + "."))
+		return c.unavailableCard(LoginRequired("Для просмотра карточки требуется вход в " + source + "."))
 	}
 	return c.unavailableCard(publicError("Не удалось распознать карточку " + source + "."))
 }
@@ -67,11 +68,11 @@ func forumDownload(ctx context.Context, client *http.Client, address, source str
 	if e != nil {
 		return nil, e
 	}
-	if strings.HasPrefix(strings.ToLower(h.Get("Content-Type")), "text/html") || len(b) > 0 && b[0] == '<' {
+	if strings.HasPrefix(strings.ToLower(h.Get("Content-Type")), "text/html") || bytes.HasPrefix(bytes.TrimSpace(b), []byte("<")) {
 		if loginForm(parseHTML(decodePage(b, h))) {
-			return nil, publicError("Для получения файла требуется вход в " + source + ".")
+			return nil, LoginRequired("Для получения файла требуется вход в " + source + ".")
 		}
-		return nil, publicError(source + " вернул страницу вместо .torrent.")
+		return nil, publicError(source + " вернул страницу вместо .torrent. Проверьте вход в настройках источника.")
 	}
 	return b, nil
 }

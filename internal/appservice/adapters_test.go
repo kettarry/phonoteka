@@ -1,4 +1,4 @@
-package main
+package appservice
 
 import (
 	"context"
@@ -38,6 +38,11 @@ func TestCatalogSelection(t *testing.T) {
 				return []model.Item{{ID: "catalog"}}, nil, nil
 			}, tc.saved}
 			items, _, err := a.Search(t.Context(), "audiobook", "Гарри Поттер", nil)
+			for _, item := range items {
+				if (item.ID == "catalog") != (item.Details["origin"] == "catalog") {
+					t.Fatalf("unexpected origin: %+v", item)
+				}
+			}
 			if err != nil || len(items) != tc.wantRecords || calls != tc.wantCatalog || site.calls != tc.wantSite {
 				t.Fatalf("items=%v err=%v direct=%d catalog=%d", items, err, site.calls, calls)
 			}

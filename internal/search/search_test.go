@@ -157,3 +157,29 @@ func TestUnlabelledBookSeparateFromVerifiedCache(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestNativeRecordingKeepsSourceIdentityObservationAndOrigin(t *testing.T) {
+	db, err := store.OpenIndex(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	l := New(db)
+	observed := float64(145000)
+	item := model.Item{ID: "detstvo-by-tolstoy", Title: "Детство", Observed: &observed, Details: map[string]any{"origin": "catalog"}}
+	adapter := sample{items: []model.Item{item}}
+	check := func(want string) {
+		t.Helper()
+		result, err := l.Find(t.Context(), "librivox", adapter, "audiobook", "Детство", nil, "all")
+		if err != nil || len(result.Items) != 1 {
+			t.Fatal(err, result)
+		}
+		rec := result.Items[0]
+		if rec.Origin != want || rec.Observed == nil || *rec.Observed != observed || rec.SourceItemID != item.ID || rec.PageURL != "https://librivox.org/detstvo-by-tolstoy/" {
+			t.Fatalf("%+v", rec)
+		}
+	}
+	check("catalog")
+	adapter = sample{err: errors.New("offline")}
+	check("index")
+}

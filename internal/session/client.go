@@ -90,7 +90,7 @@ func (tr *transportWithSession) RoundTrip(req *http.Request) (*http.Response, er
 	if err != nil {
 		return resp, err
 	}
-	changes := resp.Cookies()
+	changes := slices.DeleteFunc(resp.Cookies(), func(c *http.Cookie) bool { return unrelatedCookie(c.Name) })
 	if len(changes) > 0 {
 		t.mu.Lock()
 		if t.generation == generation {

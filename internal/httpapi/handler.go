@@ -9,33 +9,26 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
-	"gitlab.com/kettary/media-search/internal/model"
+	"gitlab.com/kettary/media-search/internal/appservice"
 	"gitlab.com/kettary/media-search/internal/search"
 	"gitlab.com/kettary/media-search/internal/store"
-	"gitlab.com/kettary/media-search/internal/torrent"
 	"gitlab.com/kettary/media-search/media"
-	"golang.org/x/text/encoding/charmap"
 )
 
-type Factory func(context.Context, string) (model.Adapter, error)
-type Sessions interface {
-	Login(context.Context, string) error
-	Logout(context.Context, string) error
-	Status(context.Context, string) (bool, error)
-}
+type Factory = appservice.Factory
+type Sessions = appservice.Sessions
 type Handler struct {
 	port        string
-	prefs       *store.Preferences
-	library     *search.Library
-	factory     Factory
-	sessions    Sessions
+	service     *appservice.Service
 	openBrowser func(context.Context, string) (string, error)
 }
 
 func New(port string, p *store.Preferences, l *search.Library, f Factory, s Sessions) *Handler {
-	return &Handler{port, p, l, f, s, openBrowser}
+	return WithService(port, appservice.New(p, l, f, s))
+}
+func WithService(port string, s *appservice.Service) *Handler {
+	return &Handler{port: port, service: s, openBrowser: openBrowser}
 }
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -69,7 +62,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/settings" {
-			reply(w, 200, h.prefs.Get().Public())
+			reply(w, 200, h.service.Settings())
 			return
 		}
 		problem(w, 404, "Страница не найдена.")
@@ -91,11 +84,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/settings":
 		var s store.Settings
-		if json.Unmarshal(raw, &s) != nil || h.prefs.Save(s) != nil {
+		if json.Unmarshal(raw, &s) != nil || h.service.SaveSettings(s) != nil {
 			problem(w, 400, "Проверьте выбранные источники.")
 			return
 		}
-		reply(w, 200, h.prefs.Get().Public())
+		reply(w, 200, h.service.Settings())
 	case "/api/search":
 		h.find(w, r, raw)
 	case "/api/download":
@@ -108,65 +101,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "Страница не найдена.")
 	}
 }
-func (h *Handler) adapter(ctx context.Context, id string) (model.Adapter, error) {
-	cfg := h.prefs.Get()
-	for _, s := range cfg.Sources {
-		if s.ID == id && s.Enabled {
-			return h.factory(ctx, id)
-		}
-	}
-	return nil, nil
-}
-
-type offline struct{ err error }
-
-func (offline) Supports(s string) bool { return s == "audiobook" }
-func (a offline) Search(context.Context, string, string, []string) ([]model.Item, []string, error) {
-	return nil, nil, a.err
-}
-func (a offline) Download(context.Context, string) ([]byte, error) { return nil, a.err }
 func (h *Handler) find(w http.ResponseWriter, r *http.Request, raw []byte) {
 	var req struct {
 		Source, Query, Mode string
 		Readers             []string
 	}
 	req.Mode = "all"
-	if json.Unmarshal(raw, &req) != nil || utf8.RuneCountInString(req.Query) > 256 || len(req.Readers) > 12 || (req.Mode != "all" && req.Mode != "any") {
+	if json.Unmarshal(raw, &req) != nil {
 		problem(w, 400, "Проверьте параметры поиска.")
 		return
 	}
-	req.Query = strings.TrimSpace(req.Query)
-	for _, reader := range req.Readers {
-		if strings.TrimSpace(reader) == "" || utf8.RuneCountInString(reader) > 96 {
-			problem(w, 400, "Проверьте имена чтецов.")
-			return
-		}
-	}
-	if req.Query == "" && len(req.Readers) == 0 {
-		problem(w, 400, "Введите название, автора или имя чтеца.")
-		return
-	}
-	a, err := h.adapter(r.Context(), req.Source)
+	result, err := h.service.Find(r.Context(), req.Source, req.Query, req.Readers, req.Mode)
 	if err != nil {
-		a = offline{err}
-	}
-	result := search.Result{Items: []search.Recording{}, Notes: []string{"Источник отключён или отсутствует в настройках."}, Failed: true}
-	if a != nil {
-		result, err = h.library.Find(r.Context(), req.Source, a, "audiobook", req.Query, req.Readers, req.Mode)
-		if err != nil {
-			problem(w, 503, "Не удалось прочитать или обновить индекс.")
-			return
-		}
-	}
-	if req.Source == "rutracker" && result.Failed {
-		term := req.Query
-		if term == "" {
-			term = strings.Join(req.Readers, " ")
-		}
-		result.ManualURL = "https://rutracker.org/forum/tracker.php"
-		if encoded, err := charmap.Windows1251.NewEncoder().String(term); err == nil {
-			result.ManualURL += "?nm=" + url.QueryEscape(encoded)
-		}
+		serviceError(w, 503, err)
+		return
 	}
 	reply(w, 200, result)
 }
@@ -179,16 +127,8 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, raw []byte) {
 		problem(w, 400, "Проверьте ID записи.")
 		return
 	}
-	title, data, err := h.library.Download(r.Context(), req.ID, func(id string) model.Adapter { a, _ := h.adapter(r.Context(), id); return a })
+	title, data, err := h.service.Torrent(r.Context(), req.ID)
 	if err != nil {
-		msg := search.PublicMessage(err, "Не удалось получить .torrent. Проверьте вход и повторите поиск.")
-		if errors.Is(err, search.ErrRefresh) {
-			msg = search.ErrRefresh.Error()
-		}
-		problem(w, 422, msg)
-		return
-	}
-	if err = torrent.Validate(data); err != nil {
 		problem(w, 422, err.Error())
 		return
 	}
@@ -202,29 +142,26 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, raw []byte) {
 }
 func (h *Handler) session(w http.ResponseWriter, r *http.Request, raw []byte) {
 	var req struct{ Source, Action string }
-	if h.sessions == nil || json.Unmarshal(raw, &req) != nil || (req.Source != "rutracker" && req.Source != "kinozal" && req.Source != store.DirectNNM) {
+	if json.Unmarshal(raw, &req) != nil {
 		problem(w, 400, "Выберите встроенный трекер.")
 		return
 	}
-	var err error
-	switch req.Action {
-	case "login":
-		err = h.sessions.Login(r.Context(), req.Source)
-	case "logout":
-		err = h.sessions.Logout(r.Context(), req.Source)
-	case "status":
-	default:
-		problem(w, 400, "Неизвестное действие.")
-		return
-	}
+	saved, err := h.service.Session(r.Context(), req.Source, req.Action)
 	if err != nil {
-		problem(w, 422, search.PublicMessage(err, "Не удалось обновить вход. Проверьте окно приложения и повторите попытку."))
-		return
-	}
-	saved, err := h.sessions.Status(r.Context(), req.Source)
-	if err != nil {
-		problem(w, 503, "Не удалось проверить сохранённый вход.")
+		serviceError(w, 422, err)
 		return
 	}
 	reply(w, 200, map[string]bool{"saved": saved})
+}
+
+func serviceError(w http.ResponseWriter, fallback int, err error) {
+	var invalid appservice.InvalidInput
+	status := fallback
+	switch {
+	case errors.As(err, &invalid):
+		status = 400
+	case errors.Is(err, appservice.ErrSessionStatus):
+		status = 503
+	}
+	problem(w, status, err.Error())
 }
