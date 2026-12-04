@@ -40,6 +40,9 @@ func TestRuTrackerCatalogSearch(t *testing.T) {
 	if known.ID != "2844755" || known.Details["language_unverified"] == true {
 		t.Fatalf("unexpected Russian release %+v", known)
 	}
+	if unknown.Author != "Роулинг Дж.К." || known.Author != "" {
+		t.Fatal("unexpected author inferred from catalog title", known.Author, unknown.Author)
+	}
 	if unknown.PageURL != "https://rutracker.org/forum/viewtopic.php?t=989657" || unknown.Details["language_unverified"] != true || len(unknown.Readers) != 1 || unknown.Readers[0] != "Александр Клюквин" || unknown.Size == nil || *unknown.Size != 1234 || unknown.Torrent != "" || unknown.HasTorrent || unknown.Seeds != nil || unknown.Observed != nil {
 		t.Fatalf("unexpected historical release %+v", unknown)
 	}

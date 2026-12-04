@@ -40,9 +40,12 @@ type request struct {
 }
 
 type recording struct {
+	Source          string   `json:"source,omitempty"`
+	AddedAt         float64  `json:"addedAt,omitempty"`
 	RequiresLogin   bool     `json:"requiresLogin,omitempty"`
 	ID              string   `json:"id"`
 	Title           string   `json:"title"`
+	Authors         []string `json:"authors,omitempty"`
 	Author          string   `json:"author,omitempty"`
 	Readers         []string `json:"readers,omitempty"`
 	Matched         []string `json:"matched,omitempty"`
@@ -81,6 +84,7 @@ type event struct {
 }
 
 type helper struct {
+	favorites *favoritesDB
 	service   *appservice.Service
 	library   *source.LibriVox
 	fixture   bool
@@ -130,7 +134,7 @@ func (h *helper) dispatch(ctx context.Context, r request) {
 			h.fail(r.ID, "Выберите файл назначения.")
 			return
 		}
-	case "settings", "setSources", "session":
+	case "settings", "setSources", "session", "shelfList", "shelfAdd", "shelfRemove":
 	default:
 		h.fail(r.ID, "Неизвестная операция.")
 		return
@@ -143,14 +147,14 @@ func (h *helper) dispatch(ctx context.Context, r request) {
 		return
 	}
 	var file download
-	if r.Op == "save" {
+	if r.Op == "shelfAdd" || (r.Op == "save" && r.Action != "shelf") {
 		for _, entries := range h.downloads {
 			if f, ok := entries[r.Item]; ok {
 				file = f
 				break
 			}
 		}
-		if file.source == "" {
+		if file.source == "" && r.Op == "save" {
 			h.mu.Unlock()
 			h.fail(r.ID, "Ссылка устарела. Повторите поиск.")
 			return
@@ -190,8 +194,27 @@ func (h *helper) dispatch(ctx context.Context, r request) {
 			} else {
 				e.Saved = &saved
 			}
+		case "shelfList":
+			err = h.favorites.each(opCtx, func(book recording) {
+				h.emit(event{Type: "shelfItems", ID: r.ID, Items: &[]recording{book}})
+			})
+		case "shelfAdd":
+			var book recording
+			book, err = h.favorites.add(opCtx, r.Item, file.favorite)
+			e.Items = &[]recording{book}
+		case "shelfRemove":
+			err = h.favorites.remove(opCtx, r.Item)
 		case "save":
-			err = h.save(opCtx, r, file)
+			if r.Action == "shelf" {
+				var saved favorite
+				saved, err = h.favorites.get(opCtx, r.Item)
+				if err == nil {
+					file = saved.action()
+				}
+			}
+			if err == nil {
+				err = h.save(opCtx, r, file)
+			}
 		}
 		h.mu.Lock()
 		delete(h.active, r.ID)
@@ -229,9 +252,11 @@ func (h *helper) settings() []sourceState {
 	return rows
 }
 
-func serve(in io.Reader, out io.Writer, service *appservice.Service, fixture bool) error {
+func serve(in io.Reader, out io.Writer, service *appservice.Service, fixture bool, profile string) error {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := helper{service: service, library: source.NewLibriVox(), fixture: fixture, out: json.NewEncoder(out), active: make(map[string]context.CancelFunc), searches: make(map[string]string), downloads: make(map[string]map[string]download)}
+	favorites := &favoritesDB{profile: profile}
+	defer favorites.close()
+	h := helper{favorites: favorites, service: service, library: source.NewLibriVox(), fixture: fixture, out: json.NewEncoder(out), active: make(map[string]context.CancelFunc), searches: make(map[string]string), downloads: make(map[string]map[string]download)}
 	defer func() { cancel(); h.workers.Wait() }()
 	h.emit(event{Type: "ready"})
 	scanner := bufio.NewScanner(in)
@@ -261,7 +286,10 @@ func run() error {
 			return errors.New("Не удалось открыть тестовую фонотеку.")
 		}
 		defer close()
-		return serve(os.Stdin, os.Stdout, s, true)
+		if *profile != "" && !filepath.IsAbs(*profile) {
+			return errors.New("Укажите абсолютный путь к тестовому профилю.")
+		}
+		return serve(os.Stdin, os.Stdout, s, true, *profile)
 	}
 	if !filepath.IsAbs(*profile) || !filepath.IsAbs(*resources) {
 		return errors.New("Не найдены папки профиля и ресурсов Фонотеки.")
@@ -278,7 +306,7 @@ func run() error {
 		return err
 	}
 	defer s.Close()
-	return serve(os.Stdin, os.Stdout, s, false)
+	return serve(os.Stdin, os.Stdout, s, false, *profile)
 }
 
 func main() {

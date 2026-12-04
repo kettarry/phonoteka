@@ -148,6 +148,10 @@ func (a *RuTrackerCatalog) Search(ctx context.Context, kind, query string, reade
 			return nil, nil, err
 		}
 		item.Readers = catalogReaders(item.Title)
+		// Publisher convention: "Surname Given - Title [credits]".
+		if author, title, ok := strings.Cut(item.Title, " - "); ok && title != "" && catalogName.MatchString(author) {
+			item.Author = author
+		}
 		matches := catalogReaderMatchCount(item.Readers, readers)
 		if len(readers) > 0 && matches == 0 {
 			continue

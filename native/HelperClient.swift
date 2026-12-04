@@ -21,15 +21,19 @@ final class HelperClient {
     }
     process.executableURL = executable
     let arguments = CommandLine.arguments
+    var explicitProfile: String?
+    if let i = arguments.firstIndex(of: "--profile") {
+      guard arguments.indices.contains(i + 1), arguments[i + 1].hasPrefix("/") else {
+        throw CocoaError(.fileReadInvalidFileName)
+      }
+      explicitProfile = arguments[i + 1]
+    }
     if arguments.contains("--fixture") {
-      process.arguments = ["--fixture"]
+      process.arguments = ["--fixture"] + (explicitProfile.map { ["--profile", $0] } ?? [])
     } else {
       let profile: URL
-      if let i = arguments.firstIndex(of: "--profile") {
-        guard arguments.indices.contains(i + 1), arguments[i + 1].hasPrefix("/") else {
-          throw CocoaError(.fileReadInvalidFileName)
-        }
-        profile = URL(fileURLWithPath: arguments[i + 1], isDirectory: true)
+      if let explicitProfile {
+        profile = URL(fileURLWithPath: explicitProfile, isDirectory: true)
       } else {
         profile = try FileManager.default.url(
           for: .applicationSupportDirectory, in: .userDomainMask,

@@ -81,17 +81,19 @@ type fixtureSource struct {
 
 func (*fixtureSource) Supports(kind string) bool { return kind == "audiobook" }
 func (s *fixtureSource) Search(ctx context.Context, kind, query string, readers []string) ([]model.Item, []string, error) {
-	row := model.Item{ID: "101", Title: "Детство", Author: "Лев Толстой", Readers: []string{"Иван Иванов"}, Duration: "03:10:00", Torrent: "fixture"}
+	row := model.Item{ID: "101", Title: "Детство", Author: "Лев Толстой", Readers: []string{"Иван Иванов"}, Duration: "03:10:00", Torrent: "303"}
 	delay := 100 * time.Millisecond
 	switch s.id {
 	case "librivox":
 		row.ID = "detstvo-test"
-		row.Direct = "https://archive.org/download/fixture/detstvo.zip"
+		row.Authors = []string{row.Author}
+		row.Direct = "https://archive.org/compress/fixture/formats=64KBPS%20MP3&file=/detstvo.zip"
+		row.Torrent = "https://www.archive.org/download/fixture/detstvo.torrent"
 	case "rutor":
 		delay = 800 * time.Millisecond
 		row.Readers = []string{"Анна Петрова", "Иван Иванов"}
 		row.Duration = "02:54:00"
-		row.ID = "102"
+		row.ID, row.Torrent = "102", "102"
 		seeds := int64(0)
 		observed := float64(time.Now().Add(-40 * time.Minute).Unix())
 		row.Seeds, row.Observed = &seeds, &observed
@@ -138,7 +140,12 @@ func (s *fixtureSource) Download(ctx context.Context, token string) ([]byte, err
 		}
 		return []byte(fixtureTorrent), nil
 	}
-	if token != "fixture" {
+	expected, ok := map[string]string{
+		"rutor":         "102",
+		"librivox":      "https://www.archive.org/download/fixture/detstvo.torrent",
+		store.DirectNNM: "303",
+	}[s.id]
+	if !ok || token != expected {
 		return nil, search.ErrRefresh
 	}
 	return []byte(fixtureTorrent), ctx.Err()

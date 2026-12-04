@@ -9,6 +9,7 @@ type Item struct {
 	ID            string              `json:"-"`
 	Title         string              `json:"title"`
 	Author        string              `json:"author,omitempty"`
+	Authors       []string            `json:"authors,omitempty"`
 	Readers       []string            `json:"readers,omitempty"`
 	ReaderAliases map[string][]string `json:"reader_aliases,omitempty"`
 	Size          *int64              `json:"size,omitempty"`

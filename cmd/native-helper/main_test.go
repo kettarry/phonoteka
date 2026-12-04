@@ -48,14 +48,14 @@ func TestAtomicSaveRetainsExistingFile(t *testing.T) {
 
 func TestProtocolRejectsVersionAndOversizedInput(t *testing.T) {
 	var out strings.Builder
-	if err := serve(strings.NewReader("{\"v\":2,\"id\":\"old\",\"op\":\"search\",\"query\":\"abc\"}\n"), &out, nil, true); err != nil {
+	if err := serve(strings.NewReader("{\"v\":2,\"id\":\"old\",\"op\":\"search\",\"query\":\"abc\"}\n"), &out, nil, true, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), `"type":"error"`) {
 		t.Fatal(out.String())
 	}
 	out.Reset()
-	if err := serve(strings.NewReader(strings.Repeat("x", 70000)), &out, nil, true); err == nil {
+	if err := serve(strings.NewReader(strings.Repeat("x", 70000)), &out, nil, true, ""); err == nil {
 		t.Fatal("accepted oversized input")
 	}
 }
@@ -85,7 +85,7 @@ func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
 	input, commands := io.Pipe()
 	events, output := io.Pipe()
 	stopped := make(chan error, 1)
-	go func() { stopped <- serve(input, output, s, true); output.Close() }()
+	go func() { stopped <- serve(input, output, s, true, ""); output.Close() }()
 	decoder := json.NewDecoder(events)
 	encoder := json.NewEncoder(commands)
 	send := func(r request) {

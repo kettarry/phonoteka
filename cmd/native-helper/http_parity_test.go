@@ -103,7 +103,7 @@ func TestNativeOfflineSearchRetainsIndexedRecording(t *testing.T) {
 	input, send := io.Pipe()
 	receive, output := io.Pipe()
 	stopped := make(chan error, 1)
-	go func() { stopped <- serve(input, output, service, false); output.Close() }()
+	go func() { stopped <- serve(input, output, service, false, ""); output.Close() }()
 	defer func() {
 		send.Close()
 		io.Copy(io.Discard, receive)

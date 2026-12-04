@@ -29,16 +29,96 @@ final class Library: ObservableObject {
   @Published private(set) var savedTorrent = false
   @Published private(set) var saveFailed = false
   @Published private var recovery: DownloadRecovery?
+  @Published var showingShelf = false
+  @Published private(set) var shelf: [ShelfEntry] = []
+  @Published private(set) var shelfLoaded = false
+  @Published private(set) var shelfError: String?
+  @Published var shelfSelectedID: String?
+  private enum ShelfOperation {
+    case list
+    case add(String)
+    case remove(String)
+  }
+  @Published private var shelfRequest: String?
+  private var shelfOperation: ShelfOperation = .list
+  private var shelfBuffer: [ShelfEntry] = []
+  var shelfBusy: Bool { shelfRequest != nil }
+  var visibleSelection: Recording? {
+    showingShelf ? shelf.first { $0.id == shelfSelectedID }?.book : search.selected
+  }
+  func onShelf(_ id: String) -> Bool { shelf.contains { $0.id == id } }
+
+  func loadShelf() {
+    guard ready, !shelfBusy else { return }
+    shelfBuffer.removeAll()
+    requestShelf(.list, op: "shelfList")
+  }
+
+  func toggleShelf(_ book: Recording) {
+    guard ready, shelfLoaded, !shelfBusy else { return }
+    if onShelf(book.id) {
+      requestShelf(.remove(book.id), op: "shelfRemove", item: book.id)
+    } else {
+      requestShelf(.add(book.id), op: "shelfAdd", item: book.id)
+    }
+  }
+
+  private func requestShelf(_ operation: ShelfOperation, op: String, item: String? = nil) {
+    let id = UUID().uuidString
+    shelfError = nil
+    shelfOperation = operation
+    shelfRequest = id
+    send(HelperRequest(id: id, op: op, item: item))
+  }
+
+  private func receiveShelf(_ event: HelperEvent) {
+    if event.type == "error" {
+      shelfError = event.message ?? "Не удалось обновить избранное."
+    } else {
+      switch (shelfOperation, event.type) {
+      case (.list, "shelfItems"):
+        if let rows = event.items {
+          let entries = rows.compactMap(ShelfEntry.init)
+          if entries.count == rows.count {
+            shelfBuffer.append(contentsOf: entries)
+            return
+          }
+        }
+        shelfError = "Не удалось прочитать запись в избранном."
+      case (.list, "done"):
+        shelf = shelfBuffer
+        shelfLoaded = true
+      case (.add(let expected), "done"):
+        if let row = event.items?.first, let entry = ShelfEntry(row), entry.id == expected {
+          shelf.removeAll { $0.id == expected }
+          shelf.insert(entry, at: 0)
+        } else {
+          shelfError = "Не удалось подтвердить добавление в избранное."
+        }
+      case (.remove(let id), "done"):
+        shelf.removeAll { $0.id == id }
+      default: return
+      }
+    }
+    if !shelf.contains(where: { $0.id == shelfSelectedID }) { shelfSelectedID = shelf.first?.id }
+    shelfBuffer.removeAll()
+    shelfRequest = nil
+  }
+
+  private func recording(_ id: String, fromShelf: Bool) -> Recording? {
+    if fromShelf { return shelf.first { $0.id == id }?.book }
+    return search.rows.first { $0.id == id }
+  }
   var rejectedSaveID: String? { recovery?.needsLogin == true ? recovery?.item : nil }
   private var loginSave: (request: String, book: Recording, torrent: Bool)?
-  private var lastSave: (id: String, torrent: Bool)?
+  private var lastSave: (id: String, torrent: Bool, fromShelf: Bool)?
   var canChooseAnotherFolder: Bool {
     guard ready, saveFailed, rejectedSaveID == nil, let lastSave else { return false }
-    return search.rows.contains { $0.id == lastSave.id }
+    return recording(lastSave.id, fromShelf: lastSave.fromShelf) != nil
   }
   func chooseAnotherFolder() {
     guard canChooseAnotherFolder, let lastSave,
-      let book = search.rows.first(where: { $0.id == lastSave.id })
+      let book = recording(lastSave.id, fromShelf: lastSave.fromShelf)
     else { return }
     save(book, torrent: lastSave.torrent)
   }
@@ -71,6 +151,9 @@ final class Library: ObservableObject {
     restoreTerms = search.terms ?? restoreTerms
     search = SearchState()
     settingsRequest = nil
+    shelfRequest = nil
+    shelfBuffer.removeAll()
+    shelfLoaded = false
     sessions.removeAll()
     loginSave = nil
     recovery = nil
@@ -218,7 +301,7 @@ final class Library: ObservableObject {
     let id = UUID().uuidString
     saving = id
     recovery = nil
-    lastSave = (book.id, torrent)
+    lastSave = (book.id, torrent, book.addedAt != nil)
     destination = url
     savingTorrent = torrent || filename.lowercased().hasSuffix(".torrent")
     bytes = 0
@@ -228,7 +311,8 @@ final class Library: ObservableObject {
     saveStatus = "Сохраняется \(url.lastPathComponent)…"
     send(
       HelperRequest(
-        id: id, op: "save", item: book.id, path: url.path, kind: savingTorrent ? "torrent" : "audio"
+        id: id, op: "save", item: book.id, path: url.path,
+        action: book.addedAt == nil ? nil : "shelf", kind: savingTorrent ? "torrent" : "audio"
       ))
   }
 
@@ -263,12 +347,18 @@ final class Library: ObservableObject {
       if event.type == "error" { connectionError = event.message ?? "Не удалось открыть профиль." }
       return
     }
+    if id == shelfRequest {
+      receiveShelf(event)
+      return
+    }
     if id == settingsRequest {
       settingsRequest = nil
       if let updated = event.sources, event.type == "done" {
         if ready && updated != sources && search.terms != nil { changedSources = true }
+        let firstConnection = !ready
         sources = updated
         ready = true
+        if firstConnection { loadShelf() }
         if repeatOnConnect, let terms = restoreTerms {
           repeatOnConnect = false
           begin(terms)
@@ -303,7 +393,7 @@ final class Library: ObservableObject {
           saveStatus = ""
         }
         if let continuation, event.saved == true,
-          let book = search.selected, book.id == continuation.book.id, book.source == source
+          let book = visibleSelection, book.id == continuation.book.id, book.source == source
         {
           save(book, torrent: continuation.torrent)
         }
@@ -326,7 +416,7 @@ final class Library: ObservableObject {
         saveStatus = "Файл сохранён"
       case "error":
         if event.code == "login_required", let source = event.source, let lastSave, let destination,
-          search.rows.contains(where: { $0.id == lastSave.id && $0.source == source })
+          recording(lastSave.id, fromShelf: lastSave.fromShelf)?.source == source
         {
           recovery = DownloadRecovery(
             source: source, item: lastSave.id, torrent: lastSave.torrent, destination: destination)

@@ -5,6 +5,7 @@ private final class WindowNavigation: ObservableObject {
   @Published var editingReader = false
   @Published var showSources = false
   @Published var compactDetail = false
+  @Published var selectedShelfGroup: String?
 }
 
 struct SearchWindow: View {
@@ -12,18 +13,33 @@ struct SearchWindow: View {
   @FocusState private var focus: SearchField?
   @Environment(\.openSettings) private var openSettings
   @StateObject private var navigation = WindowNavigation()
+  @AppStorage("favorites.grouping") private var grouping = ShelfGrouping.date
 
   var body: some View {
     VStack(spacing: 0) {
-      searchBar
+      if library.showingShelf {
+        HStack {
+          Picker("Группировать", selection: $grouping) {
+            ForEach(ShelfGrouping.allCases) { group in Text(group.title).tag(group) }
+          }
+          .pickerStyle(.segmented).fixedSize().accessibilityIdentifier("shelf-grouping")
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .background(Color(nsColor: .controlBackgroundColor))
+      } else {
+        searchBar
+      }
       Divider()
       GeometryReader { frame in
-        if library.search.rows.isEmpty {
+        if library.showingShelf && library.shelf.isEmpty {
+          emptyShelf.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !library.showingShelf && library.search.rows.isEmpty {
           emptyResults.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if frame.size.width >= 760 {
           HSplitView {
-            resultList(compact: false).frame(minWidth: 275, idealWidth: frame.size.width * 0.52)
-            if let selected = library.search.selected {
+            recordingsList(compact: false).frame(minWidth: 275, idealWidth: frame.size.width * 0.52)
+            if let selected = library.visibleSelection {
               BookDetails(book: selected, library: library).frame(minWidth: 270)
             } else {
               Text("Выберите исполнение").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,13 +47,13 @@ struct SearchWindow: View {
           }
         } else {
           ZStack(alignment: .topLeading) {
-            resultList(compact: true).opacity(
-              navigation.compactDetail && library.search.selected != nil ? 0 : 1
+            recordingsList(compact: true).opacity(
+              navigation.compactDetail && library.visibleSelection != nil ? 0 : 1
             )
-            .accessibilityHidden(navigation.compactDetail && library.search.selected != nil)
-            .allowsHitTesting(!navigation.compactDetail || library.search.selected == nil)
-            .disabled(navigation.compactDetail && library.search.selected != nil)
-            if navigation.compactDetail, let selected = library.search.selected {
+            .accessibilityHidden(navigation.compactDetail && library.visibleSelection != nil)
+            .allowsHitTesting(!navigation.compactDetail || library.visibleSelection == nil)
+            .disabled(navigation.compactDetail && library.visibleSelection != nil)
+            if navigation.compactDetail, let selected = library.visibleSelection {
               VStack(alignment: .leading, spacing: 0) {
                 Button("Назад", systemImage: "chevron.left") { navigation.compactDetail = false }
                   .keyboardShortcut(.escape, modifiers: []).padding(.leading, 16).padding(.top, 10)
@@ -52,18 +68,35 @@ struct SearchWindow: View {
     }
     .frame(minWidth: 500, minHeight: 420)
     .toolbar {
+      ToolbarItem(placement: .principal) {
+        Picker("Раздел", selection: $library.showingShelf) {
+          Text("Поиск").tag(false)
+          Text("Избранное").tag(true)
+        }
+        .pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("library-sections")
+      }
       ToolbarItem(placement: .primaryAction) {
         Button("Источники…", systemImage: "slider.horizontal.3") { openSettings() }
           .labelStyle(.titleAndIcon).accessibilityIdentifier("open-settings")
       }
     }
-    .onAppear { focus = .query }
+    .onAppear { if !library.showingShelf { focus = .query } }
+    .onChange(of: library.showingShelf) { _, showingShelf in
+      navigation.compactDetail = false
+      navigation.showSources = false
+      if showingShelf {
+        focus = nil
+      } else {
+        focus = .query
+      }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in
       NSApp.activate(ignoringOtherApps: true)
+      library.showingShelf = false
       focus = .query
     }
     .onChange(of: library.search.answeredCount) { _, count in
-      guard count > 0 else { return }
+      guard count > 0, !library.showingShelf else { return }
       NSAccessibility.post(
         element: NSApp as Any, notification: .announcementRequested,
         userInfo: [.announcement: summary, .priority: NSAccessibilityPriorityLevel.low.rawValue])
@@ -195,6 +228,32 @@ struct SearchWindow: View {
     }
   }
 
+  @ViewBuilder private var emptyShelf: some View {
+    if library.shelfLoaded {
+      ContentUnavailableView {
+        Label("В избранном пока нет книг", systemImage: "bookmark")
+      } description: {
+        Text("В карточке найденной аудиокниги нажмите «Добавить в избранное».")
+      } actions: {
+        Button("Перейти к поиску") { library.showingShelf = false }
+      }
+    } else if library.shelfBusy {
+      ProgressView("Загрузка избранного…").controlSize(.small)
+    }
+  }
+
+  @ViewBuilder private func recordingsList(compact: Bool) -> some View {
+    if library.showingShelf {
+      FavoritesView(
+        library: library, grouping: grouping, selectedGroup: $navigation.selectedShelfGroup
+      ) {
+        if compact { navigation.compactDetail = true }
+      }
+    } else {
+      resultList(compact: compact)
+    }
+  }
+
   private func resultList(compact: Bool) -> some View {
     List(selection: $library.search.selectedID) {
       if !library.search.confirmed.isEmpty {
@@ -265,7 +324,7 @@ struct SearchWindow: View {
           ProgressView().controlSize(.small)
           Text("Открывается библиотека…")
         }
-      } else if library.search.terms != nil {
+      } else if !library.showingShelf && library.search.terms != nil {
         HStack {
           if library.search.isRunning { ProgressView().controlSize(.small) }
           Button {
@@ -274,6 +333,13 @@ struct SearchWindow: View {
             Label(summary, systemImage: "chevron.up")
           }.popover(isPresented: $navigation.showSources, arrowEdge: .top) { sourceProgress }
           if library.changedSources { Button("Повторить поиск") { library.repeatSearch() } }
+        }
+      }
+      if let error = library.shelfError {
+        HStack {
+          Text(error)
+          Button("Обновить избранное") { library.loadShelf() }
+            .disabled(!library.ready || library.shelfBusy)
         }
       }
       if !library.saveStatus.isEmpty { downloadStatus }
@@ -334,7 +400,9 @@ struct SearchWindow: View {
           if library.canChooseAnotherFolder {
             Button("Выбрать другую папку…") { library.chooseAnotherFolder() }
           }
-          Button("Повторить поиск") { library.repeatSearch() }
+          if !library.showingShelf && library.search.terms != nil {
+            Button("Повторить поиск") { library.repeatSearch() }
+          }
         }
       }
       if library.saving != nil {

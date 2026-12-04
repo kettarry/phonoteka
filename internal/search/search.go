@@ -21,7 +21,9 @@ import (
 
 type Recording struct {
 	// Native metadata is kept out of the existing HTTP response.
+	Authors      []string `json:"-"` // Credited authors, kept separately when provided by the source.
 	SourceItemID string   `json:"-"`
+	TorrentToken string   `json:"-"` // May be sensitive. Native favorites only keep validated public references.
 	Observed     *float64 `json:"-"`
 	Origin       string   `json:"-"`
 
@@ -264,7 +266,7 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 			}
 			state, status := seedStatus(item.Seeds, item.Observed, now)
 			r := Recording{Kind: kind, Title: item.Title, Author: item.Author, Readers: item.Readers, Matched: matched, Size: item.Size, SizeLabel: item.SizeLabel, Duration: item.Duration, Direct: archive(item.Direct), State: state, Status: status, Seeds: item.Seeds, Cached: fromCache, Details: item.Details}
-			r.SourceItemID, r.Observed = item.ID, item.Observed
+			r.SourceItemID, r.Observed, r.Authors = item.ID, item.Observed, item.Authors
 			switch {
 			case fromCache:
 				r.Origin = "index"
@@ -294,6 +296,7 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 			}
 			if item.HasTorrent {
 				r.Download = l.remember(source, kind, item, now)
+				r.TorrentToken = item.Torrent
 			}
 			result.Items = append(result.Items, r)
 		}
@@ -332,21 +335,27 @@ func (l *Library) Download(ctx context.Context, handle string, adapter func(stri
 	if a == nil {
 		return "", nil, ErrRefresh
 	}
-	if act.token == "" {
-		items, _, err := a.Search(ctx, act.kind, act.title, nil)
+	return DownloadRecording(ctx, a, act.kind, act.id, act.title, act.token)
+}
+
+// DownloadRecording restores a missing download reference only from a new,
+// confirmed result with the same source ID. Private references stay in memory.
+func DownloadRecording(ctx context.Context, a model.Adapter, kind, id, title, token string) (string, []byte, error) {
+	if token == "" {
+		items, _, err := a.Search(ctx, kind, title, nil)
 		for _, item := range items {
-			if item.ID == act.id {
-				act.token = item.Torrent
+			if item.ID == id && item.Details["language_unverified"] != true && item.Torrent != "" {
+				token = item.Torrent
 				break
 			}
 		}
-		if act.token == "" && err != nil {
-			return "", nil, err
+		if token == "" {
+			if err != nil {
+				return "", nil, err
+			}
+			return "", nil, ErrRefresh
 		}
 	}
-	if act.token == "" {
-		return "", nil, ErrRefresh
-	}
-	data, err := a.Download(ctx, act.token)
-	return act.title, data, err
+	data, err := a.Download(ctx, token)
+	return title, data, err
 }
