@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"gitlab.com/kettary/media-search/internal/model"
+	"github.com/kettarry/phonoteka/internal/model"
 	"golang.org/x/text/language"
 )
 

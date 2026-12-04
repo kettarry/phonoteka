@@ -10,7 +10,7 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
-	"gitlab.com/kettary/media-search/internal/model"
+	"github.com/kettarry/phonoteka/internal/model"
 )
 
 type Index struct{ db *sql.DB }

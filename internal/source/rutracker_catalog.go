@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	_ "github.com/mattn/go-sqlite3"
-	"gitlab.com/kettary/media-search/internal/model"
+	"github.com/kettarry/phonoteka/internal/model"
 )
 
 // RuTrackerCatalog searches a local snapshot of published release titles.

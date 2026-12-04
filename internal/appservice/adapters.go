@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/catalogupdate"
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/session"
-	"gitlab.com/kettary/media-search/internal/source"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/catalogupdate"
+	"github.com/kettarry/phonoteka/internal/model"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/session"
+	"github.com/kettarry/phonoteka/internal/source"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 type setupError string

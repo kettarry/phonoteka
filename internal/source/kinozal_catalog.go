@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gitlab.com/kettary/media-search/internal/model"
+	"github.com/kettarry/phonoteka/internal/model"
 	"golang.org/x/net/html"
 )
 

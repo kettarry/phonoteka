@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/signal"
 
-	"gitlab.com/kettary/media-search/internal/catalogupdate"
+	"github.com/kettarry/phonoteka/internal/catalogupdate"
 )
 
 func main() {

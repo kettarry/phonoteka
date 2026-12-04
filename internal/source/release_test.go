@@ -3,7 +3,7 @@ package source
 import (
 	"context"
 	"errors"
-	"gitlab.com/kettary/media-search/internal/model"
+	"github.com/kettarry/phonoteka/internal/model"
 	"strconv"
 	"strings"
 	"testing"

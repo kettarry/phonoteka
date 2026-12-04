@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 // Between launches keep the source's public file reference, never a service

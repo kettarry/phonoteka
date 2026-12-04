@@ -9,12 +9,12 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/session"
-	"gitlab.com/kettary/media-search/internal/source"
-	"gitlab.com/kettary/media-search/internal/store"
-	"gitlab.com/kettary/media-search/internal/torrent"
+	"github.com/kettarry/phonoteka/internal/model"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/session"
+	"github.com/kettarry/phonoteka/internal/source"
+	"github.com/kettarry/phonoteka/internal/store"
+	"github.com/kettarry/phonoteka/internal/torrent"
 	"golang.org/x/text/encoding/charmap"
 )
 

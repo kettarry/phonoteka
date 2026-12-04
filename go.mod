@@ -1,4 +1,4 @@
-module gitlab.com/kettary/media-search
+module github.com/kettarry/phonoteka
 
 go 1.26.0
 

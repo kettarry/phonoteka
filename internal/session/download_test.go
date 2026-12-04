@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/source"
-	"gitlab.com/kettary/media-search/internal/torrent"
+	"github.com/kettarry/phonoteka/internal/model"
+	"github.com/kettarry/phonoteka/internal/source"
+	"github.com/kettarry/phonoteka/internal/torrent"
 )
 
 // Exercise the actual login helper pipe, cookie persistence, session transport

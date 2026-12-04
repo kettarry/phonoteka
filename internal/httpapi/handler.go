@@ -10,10 +10,10 @@ import (
 	"regexp"
 	"strings"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/store"
-	"gitlab.com/kettary/media-search/media"
+	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/store"
+	"github.com/kettarry/phonoteka/media"
 )
 
 type Factory = appservice.Factory
