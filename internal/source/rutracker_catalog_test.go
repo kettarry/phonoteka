@@ -118,7 +118,7 @@ func TestRuTrackerCatalogKeepsOlderJointReadingAtLimit(t *testing.T) {
 		if err != nil || got.Failed || len(got.Candidates) != tc.want {
 			t.Fatalf("%s: candidates=%d, failed=%v, err=%v", tc.mode, len(got.Candidates), got.Failed, err)
 		}
-		if got.Candidates[0].ReleaseID != "1" || len(got.Candidates[0].Matched) != 2 {
+		if got.Candidates[0].SourceItemID != "1" || len(got.Candidates[0].Matched) != 2 {
 			t.Fatalf("%s: first item = %+v", tc.mode, got.Candidates[0])
 		}
 	}

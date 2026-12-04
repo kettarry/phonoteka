@@ -76,6 +76,34 @@ func TestOversizedSourceResultLeavesConnectionUsable(t *testing.T) {
 	}
 }
 
+func checkFixtureRecordings(t *testing.T, rows map[string]recording) {
+	t.Helper()
+	ivan := []string{"Иван Иванов"}
+	anna := []string{"Анна Петрова"}
+	for _, want := range []struct {
+		source, page, duration, origin, filename, torrentFilename string
+		readers                                                   []string
+		candidate, requiresLogin                                  bool
+	}{
+		{source: "librivox", page: "https://librivox.org/detstvo-test/", duration: "03:10:00", origin: "site", readers: ivan, filename: "Детство.zip", torrentFilename: "Детство.torrent"},
+		{source: "rutor", page: "https://rutor.info/torrent/102", duration: "02:54:00", origin: "site", readers: []string{"Анна Петрова", "Иван Иванов"}, filename: "Детство.torrent"},
+		{source: "rutracker", page: "https://rutracker.org/forum/viewtopic.php?t=101", duration: "03:10:00", origin: "catalog", readers: anna, candidate: true},
+		{source: "kinozal", page: "https://kinozal.me/details.php?id=101", duration: "03:10:00", origin: "catalog", readers: anna, requiresLogin: true, filename: "Детство.torrent"},
+		{source: "nnmclub", page: "https://nnmclub.to/forum/viewtopic.php?t=101", duration: "03:10:00", origin: "site", readers: ivan, filename: "Детство.torrent"},
+	} {
+		got := rows[want.source]
+		if got.Title != "Детство" || got.Author != "Лев Толстой" || got.Duration != want.duration ||
+			got.Size == nil || *got.Size != 100<<20 || (want.source != "rutor" && got.Seeds != nil) ||
+			!slices.Equal(got.Readers, want.readers) || !slices.Equal(got.Matched, want.readers) {
+			t.Errorf("%s: unexpected recording metadata: %+v", want.source, got)
+		}
+		if got.Page != want.page || got.Origin != want.origin || got.Candidate != want.candidate ||
+			got.RequiresLogin != want.requiresLogin || got.Filename != want.filename || got.TorrentFilename != want.torrentFilename {
+			t.Errorf("%s: unexpected recording origin or download options: %+v", want.source, got)
+		}
+	}
+}
+
 func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
 	s, cleanup, err := newFixture()
 	if err != nil {
@@ -135,7 +163,6 @@ func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
 		send(request{ID: "search-" + src.ID, Op: "search", Source: src.ID, Query: "Детство", Readers: []string{"Иван", "Анна"}, Mode: "any"})
 	}
 	rows := map[string]recording{}
-	responses := map[string]event{}
 	var failure bool
 	for count := 0; count < 5; {
 		e := next()
@@ -143,15 +170,14 @@ func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
 		case "done":
 			count++
 		case "results":
-			responses[e.Source] = e
-			if e.Failed == nil || e.Items == nil {
+			if e.Failed == nil || e.Items == nil || e.Notes == nil {
 				t.Fatal(e)
 			}
-			if e.Source == "nnmclub" && *e.Failed && e.Notes != nil && len(*e.Notes) > 0 {
+			if e.Source == "nnmclub" && *e.Failed && len(*e.Items) == 0 && slices.Equal(*e.Notes, []string{"Источник не ответил. Проверьте подключение и повторите поиск."}) {
 				failure = true
 				continue
 			}
-			if len(*e.Items) != 1 || *e.Failed {
+			if len(*e.Items) != 1 || *e.Failed || len(*e.Notes) != 0 {
 				t.Fatal(e)
 			}
 			rows[e.Source] = (*e.Items)[0]
@@ -161,17 +187,17 @@ func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
 	}
 	book := rows["librivox"]
 	zero := rows["rutor"]
-	candidate := rows["rutracker"]
-	if !failure || book.Filename != "Детство.zip" || book.TorrentFilename != "Детство.torrent" || zero.ID == book.ID || zero.Seeds == nil || *zero.Seeds != 0 || zero.Observed == nil || !candidate.Candidate || candidate.Origin != "catalog" || candidate.Page == "" || candidate.Filename != "" {
+	if !failure || zero.ID == book.ID || zero.Seeds == nil || *zero.Seeds != 0 || zero.Observed == nil {
 		t.Fatal(rows, failure)
 	}
 	send(request{ID: "retry", Op: "search", Source: "nnmclub", Readers: []string{"Иван"}, Mode: "all"})
 	result := next()
-	if result.Type != "results" || result.Failed == nil || *result.Failed || result.Items == nil || len(*result.Items) != 1 || len((*result.Items)[0].Matched) != 1 {
+	if result.Type != "results" || result.Failed == nil || *result.Failed || result.Items == nil || len(*result.Items) != 1 || result.Notes == nil || len(*result.Notes) != 0 || result.Source != "nnmclub" {
 		t.Fatal(result)
 	}
 	fin()
-	compareWebSearch(t, responses, result)
+	rows[result.Source] = (*result.Items)[0]
+	checkFixtureRecordings(t, rows)
 	dir := t.TempDir()
 	for _, kind := range []string{"audio", "torrent"} {
 		path := filepath.Join(dir, kind)

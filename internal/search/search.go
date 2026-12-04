@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"github.com/kettarry/phonoteka/internal/model"
 	"github.com/kettarry/phonoteka/internal/store"
 	"net/url"
@@ -20,37 +19,30 @@ import (
 )
 
 type Recording struct {
-	// Native metadata is kept out of the existing HTTP response.
 	Authors      []string `json:"-"` // Credited authors, kept separately when provided by the source.
 	SourceItemID string   `json:"-"`
 	TorrentToken string   `json:"-"` // May be sensitive. Native favorites only keep validated public references.
 	Observed     *float64 `json:"-"`
 	Origin       string   `json:"-"`
 
-	Kind      string         `json:"kind"`
-	Title     string         `json:"title"`
-	Author    string         `json:"author"`
-	Readers   []string       `json:"readers"`
-	Matched   []string       `json:"matched"`
-	Size      *int64         `json:"size"`
-	SizeLabel string         `json:"size_label"`
-	Duration  string         `json:"duration"`
-	ReleaseID string         `json:"release_id,omitempty"`
-	PageURL   string         `json:"page_url,omitempty"`
-	Download  string         `json:"download"`
-	Direct    string         `json:"direct"`
-	State     string         `json:"state"`
-	Status    string         `json:"status"`
-	Seeds     *int64         `json:"seeds"`
-	Cached    bool           `json:"cached"`
-	Details   map[string]any `json:"details"`
+	Title    string         `json:"title"`
+	Author   string         `json:"author"`
+	Readers  []string       `json:"readers"`
+	Matched  []string       `json:"matched"`
+	Size     *int64         `json:"size"`
+	Duration string         `json:"duration"`
+	PageURL  string         `json:"page_url,omitempty"`
+	Download string         `json:"download"`
+	Direct   string         `json:"direct"`
+	Seeds    *int64         `json:"seeds"`
+	Cached   bool           `json:"cached"`
+	Details  map[string]any `json:"details"`
 }
 type Result struct {
 	Candidates []Recording `json:"candidates,omitempty"`
 	Items      []Recording `json:"items"`
 	Notes      []string    `json:"notes"`
 	Failed     bool        `json:"failed"`
-	ManualURL  string      `json:"manual_url,omitempty"`
 }
 type action struct {
 	source, kind, id, title, token string
@@ -106,27 +98,6 @@ func readerMatches(item model.Item, requested []string) ([]string, int) {
 	}
 	sort.Strings(out)
 	return out, matches
-}
-func seedStatus(seeds *int64, observed *float64, now time.Time) (string, string) {
-	if seeds == nil {
-		return "unknown", "Нет данных о сидах"
-	}
-	seconds := float64(now.UnixMicro()) / 1e6
-	if observed == nil || *observed > seconds {
-		return "unknown-age", fmt.Sprintf("Сидов: %d · давность неизвестна", *seeds)
-	}
-	minutes := int64((seconds - *observed) / 60)
-	state := "live"
-	if minutes >= 30 {
-		state = "old"
-	} else if *seeds == 0 {
-		state = "zero"
-	}
-	age := fmt.Sprintf("%d мин назад", minutes)
-	if minutes >= 60 {
-		age = fmt.Sprintf("%d ч назад", minutes/60)
-	}
-	return state, fmt.Sprintf("Сидов: %d · %s", *seeds, age)
 }
 
 var durationTag = regexp.MustCompile(`(?i)</?[a-z][^>]*>`)
@@ -264,8 +235,7 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 			if fromCache && source == "rutor" && durationTag.MatchString(item.Duration) {
 				item.Duration = ""
 			}
-			state, status := seedStatus(item.Seeds, item.Observed, now)
-			r := Recording{Kind: kind, Title: item.Title, Author: item.Author, Readers: item.Readers, Matched: matched, Size: item.Size, SizeLabel: item.SizeLabel, Duration: item.Duration, Direct: archive(item.Direct), State: state, Status: status, Seeds: item.Seeds, Cached: fromCache, Details: item.Details}
+			r := Recording{Title: item.Title, Author: item.Author, Readers: item.Readers, Matched: matched, Size: item.Size, Duration: item.Duration, Direct: archive(item.Direct), Seeds: item.Seeds, Cached: fromCache, Details: item.Details}
 			r.SourceItemID, r.Observed, r.Authors = item.ID, item.Observed, item.Authors
 			switch {
 			case fromCache:
@@ -276,17 +246,11 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 				r.Origin = "site"
 			}
 			r.PageURL = ReleasePage(source, item.ID, item.PageURL)
-			if r.PageURL != "" {
-				r.ReleaseID = item.ID
-			}
 			if r.Readers == nil {
 				r.Readers = []string{}
 			}
 			if r.Details == nil {
 				r.Details = map[string]any{}
-			}
-			if source == "librivox" && r.SizeLabel == "" {
-				r.SizeLabel = "ZIP"
 			}
 			seen[item.ID] = true
 			if i == 2 {

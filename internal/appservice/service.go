@@ -3,7 +3,6 @@ package appservice
 import (
 	"context"
 	"errors"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -15,7 +14,6 @@ import (
 	"github.com/kettarry/phonoteka/internal/source"
 	"github.com/kettarry/phonoteka/internal/store"
 	"github.com/kettarry/phonoteka/internal/torrent"
-	"golang.org/x/text/encoding/charmap"
 )
 
 type Factory func(context.Context, string) (model.Adapter, error)
@@ -68,22 +66,18 @@ func (a offline) Search(context.Context, string, string, []string) ([]model.Item
 }
 func (a offline) Download(context.Context, string) ([]byte, error) { return nil, a.err }
 
-type InvalidInput string
-
-func (e InvalidInput) Error() string { return string(e) }
-
 func (s *Service) Find(ctx context.Context, source, query string, readers []string, mode string) (search.Result, error) {
 	if utf8.RuneCountInString(query) > 256 || len(readers) > 12 || mode != "all" && mode != "any" {
-		return search.Result{}, InvalidInput("Проверьте параметры поиска.")
+		return search.Result{}, errors.New("Проверьте параметры поиска.")
 	}
 	query = strings.TrimSpace(query)
 	for _, reader := range readers {
 		if strings.TrimSpace(reader) == "" || utf8.RuneCountInString(reader) > 96 {
-			return search.Result{}, InvalidInput("Проверьте имена чтецов.")
+			return search.Result{}, errors.New("Проверьте имена чтецов.")
 		}
 	}
 	if query == "" && len(readers) == 0 {
-		return search.Result{}, InvalidInput("Введите название, автора или имя чтеца.")
+		return search.Result{}, errors.New("Введите название, автора или имя чтеца.")
 	}
 	a, err := s.adapter(ctx, source)
 	if err != nil {
@@ -94,16 +88,6 @@ func (s *Service) Find(ctx context.Context, source, query string, readers []stri
 		result, err = s.library.Find(ctx, source, a, "audiobook", query, readers, mode)
 		if err != nil {
 			return result, errors.New("Не удалось прочитать или обновить индекс.")
-		}
-	}
-	if source == "rutracker" && result.Failed {
-		term := query
-		if term == "" {
-			term = strings.Join(readers, " ")
-		}
-		result.ManualURL = "https://rutracker.org/forum/tracker.php"
-		if encoded, err := charmap.Windows1251.NewEncoder().String(term); err == nil {
-			result.ManualURL += "?nm=" + url.QueryEscape(encoded)
 		}
 	}
 	return result, nil
@@ -164,11 +148,9 @@ func checkedTorrent(title string, data []byte, err error) (string, []byte, error
 
 const ErrBrowserHandoff = session.ErrBrowserHandoff
 
-var ErrSessionStatus = errors.New("Не удалось проверить сохранённый вход.")
-
 func (s *Service) Session(ctx context.Context, id, action string) (bool, error) {
 	if s.sessions == nil || !slices.Contains(s.Settings().SessionSources, id) {
-		return false, InvalidInput("Выберите встроенный трекер.")
+		return false, errors.New("Выберите встроенный трекер.")
 	}
 	var err error
 	switch action {
@@ -178,7 +160,7 @@ func (s *Service) Session(ctx context.Context, id, action string) (bool, error) 
 		err = s.sessions.Logout(ctx, id)
 	case "status":
 	default:
-		return false, InvalidInput("Неизвестное действие.")
+		return false, errors.New("Неизвестное действие.")
 	}
 	if err != nil {
 		if errors.Is(err, ErrBrowserHandoff) {
@@ -188,7 +170,7 @@ func (s *Service) Session(ctx context.Context, id, action string) (bool, error) 
 	}
 	saved, err := s.sessions.Status(ctx, id)
 	if err != nil {
-		return false, ErrSessionStatus
+		return false, errors.New("Не удалось проверить сохранённый вход.")
 	}
 	return saved, nil
 }
@@ -199,14 +181,6 @@ var loginPages = map[string]string{
 	store.DirectNNM: "https://nnmclub.to/forum/login.php",
 }
 
-func PageURL(action, source, id, page string) string {
-	switch action {
-	case "login":
-		if id == "" {
-			return loginPages[source]
-		}
-	case "release":
-		return search.ReleasePage(source, id, page)
-	}
-	return ""
+func LoginPageURL(source string) string {
+	return loginPages[source]
 }

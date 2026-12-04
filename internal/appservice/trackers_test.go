@@ -1,14 +1,11 @@
-package httpapi
+package appservice
 
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +15,8 @@ import (
 	"github.com/kettarry/phonoteka/internal/source"
 	"github.com/kettarry/phonoteka/internal/store"
 )
+
+const trackerTorrent = "d4:infod6:lengthi1e4:name1:x12:piece lengthi1e6:pieces20:01234567890123456789ee"
 
 type trackerSite struct {
 	id, host, searchPath, cardPath, filePath string
@@ -53,7 +52,7 @@ func (f *trackerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		body = s.card
 	case r.URL.Path == s.filePath && r.URL.RawQuery == s.fileQuery:
 		f.downloads++
-		body = meta
+		body = trackerTorrent
 		if f.badFile {
 			body = "d4:infodee"
 		}
@@ -61,20 +60,6 @@ func (f *trackerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("unexpected method, path or recording ID")
 	}
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header), Request: r}, nil
-}
-
-func trackerPost(t *testing.T, app http.Handler, path string, payload map[string]string) *httptest.ResponseRecorder {
-	t.Helper()
-	body, e := json.Marshal(payload)
-	if e != nil {
-		t.Fatal(e)
-	}
-	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8768"+path, strings.NewReader(string(body)))
-	r.Header.Set("X-Media-Search", "1")
-	r.Header.Set("Origin", "http://127.0.0.1:8768")
-	reply := httptest.NewRecorder()
-	app.ServeHTTP(reply, r)
-	return reply
 }
 
 func TestTrackerSearchDownloadAndRetry(t *testing.T) {
@@ -107,7 +92,7 @@ func TestTrackerSearchDownloadAndRetry(t *testing.T) {
 			}
 			defer idx.Close()
 			transport := &trackerTransport{site: site}
-			app := New("8768", prefs, search.New(idx), func(_ context.Context, id string) (model.Adapter, error) {
+			app := New(prefs, search.New(idx), func(_ context.Context, id string) (model.Adapter, error) {
 				if id != site.id {
 					t.Errorf("factory called with source %q", id)
 				}
@@ -115,10 +100,9 @@ func TestTrackerSearchDownloadAndRetry(t *testing.T) {
 			}, nil)
 			find := func(query string) search.Result {
 				t.Helper()
-				reply := trackerPost(t, app, "/api/search", map[string]string{"source": site.id, "query": query})
-				var result search.Result
-				if reply.Code != 200 || json.Unmarshal(reply.Body.Bytes(), &result) != nil {
-					t.Fatalf("search status %d, body %s", reply.Code, reply.Body)
+				result, err := app.Find(t.Context(), site.id, query, nil, "all")
+				if err != nil {
+					t.Fatal(err)
 				}
 				return result
 			}
@@ -144,16 +128,14 @@ func TestTrackerSearchDownloadAndRetry(t *testing.T) {
 			if err != nil || len(digest) != 32 {
 				t.Fatalf("unexpected local handle %q", item.Download)
 			}
-			payload := map[string]string{"id": item.Download}
 			transport.badFile = true
-			if r := trackerPost(t, app, "/api/download", payload); r.Code != 422 {
-				t.Fatalf("invalid metainfo returned %d", r.Code)
+			if _, data, err := app.Torrent(t.Context(), item.Download); err == nil || len(data) != 0 {
+				t.Fatalf("invalid metainfo returned %d bytes, err %v", len(data), err)
 			}
 			transport.badFile = false
-			r := trackerPost(t, app, "/api/download", payload)
-			disposition, params, err := mime.ParseMediaType(r.Header().Get("Content-Disposition"))
-			if r.Code != 200 || r.Header().Get("Content-Type") != "application/x-bittorrent" || r.Body.String() != meta || err != nil || disposition != "attachment" || params["filename"] != book+".torrent" || transport.downloads != 2 {
-				t.Fatalf("torrent %d headers %v, downloads %d", r.Code, r.Header(), transport.downloads)
+			title, data, err := app.Torrent(t.Context(), item.Download)
+			if err != nil || title != book || string(data) != trackerTorrent || transport.downloads != 2 {
+				t.Fatalf("torrent %q, downloads %d, err %v", title, transport.downloads, err)
 			}
 
 			transport.offline = true

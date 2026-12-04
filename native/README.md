@@ -23,13 +23,12 @@ open dist/Фонотека.app --args --profile "$PWD/dist/test-profile"
 xcodebuild -project Phonoteka.xcodeproj -scheme Phonoteka -destination 'platform=macOS,arch=arm64' test
 ```
 
-Для сборки вложенного поискового процесса Xcode использует Go из PATH или Homebrew. Путь к другой установке можно передать в `GO_BIN`. Штатные проверки веб-клиента и общего ядра:
+Для сборки вложенного поискового процесса Xcode использует Go из PATH или Homebrew. Путь к другой установке можно передать в `GO_BIN`. Проверить поисковое ядро и собрать его команды можно так:
 
 ```sh
 go vet ./...
 go test -race ./...
-go build ./cmd/media-search
-node --check media/static/app.js
+go build ./...
 ```
 
 ## Установочный образ
