@@ -8,14 +8,14 @@
 [![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.2.0-macos/Phonoteka-1.2.0-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.2.0](https://github.com/kettarry/phonoteka/releases/tag/v1.2.0-macos)
+**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.3.0-macos/Phonoteka-1.3.0-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.3.0](https://github.com/kettarry/phonoteka/releases/tag/v1.3.0-macos)
 
 ![Поиск книги «Детство» с обложками двух исполнений LibriVox](docs/screenshots/search.jpg)
 
 ## Установка
 
 1. Откройте скачанный DMG и перетащите **Фонотеку** в **Программы**.
-2. Запустите Фонотеку из **Программ**. У сборки 1.2.0 нет нотариализации Apple. Если macOS запросит подтверждение, следуйте [инструкции Apple для первого запуска](https://support.apple.com/ru-ru/102445).
+2. Запустите Фонотеку из **Программ**. У сборки 1.3.0 нет нотариализации Apple. Если macOS запросит подтверждение, следуйте [инструкции Apple для первого запуска](https://support.apple.com/ru-ru/102445).
 
 Если раньше вы запускали `Аудиокниги.command`, сначала завершите её через Ctrl+C.
 
@@ -23,7 +23,7 @@
 
 Начиная с версии 1.3.0, Фонотека при работе раз в сутки проверяет стабильные выпуски на GitHub. Когда появляется новая версия, приложение предлагает установить её и перезапуститься. Обновление можно отложить. Для проверки в любой момент выберите **Фонотека → Проверить обновления…**. Автоматическую проверку можно отключить в настройках (⌘,).
 
-С версии 1.2.0 и более ранних потребуется один раз обновиться вручную. Когда в [GitHub Releases](https://github.com/kettarry/phonoteka/releases/latest) появится версия 1.3.0 или новее, скачайте DMG, завершите Фонотеку и замените её в папке **Программы**. Избранное и настройки хранятся отдельно от приложения.
+С версии 1.2.0 и более ранних потребуется один раз обновиться вручную. Скачайте DMG из [последнего выпуска](https://github.com/kettarry/phonoteka/releases/latest), завершите Фонотеку и замените её в папке **Программы**. Избранное и настройки хранятся отдельно от приложения.
 
 ## От поиска до прослушивания
 
