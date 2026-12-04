@@ -30,7 +30,7 @@ func TestRuTorSearchDownload(t *testing.T) {
 		case "/search/0/11/100/2/зеркала":
 			return response(`<div id="index"><table><tr><td><a class="downgif" href="//d.rutor.info/download/26764"></a><a href="/torrent/26764/one">Зеркала</a></td><td>1.20&nbsp;GB</td><td><span class="green">3</span></td></tr></table></div>`), nil
 		case "/torrent/26764/one":
-			return response(`<table id="details"><tr><td><b>Язык:</b> русский<br>Тип: Аудиокнига<br>Исполнитель: Ирина Ерисанова<br>
+			return response(`<table id="details"><tr><td><img src="http://i124.fastpic.org/big/2024/cover.png"><b>Язык:</b> русский<br>Тип: Аудиокнига<br>Исполнитель: Ирина Ерисанова<br>
 <span style="color:blue;"><b>Общее время звучания</b></span>:  <span style="color:darkgreen;">11:16:59</span> <a href="/tag/11/" target="_blank"></a><br />
 Треклист<br>CD1<br>Время звучания: 01:06:36 &lt;a href=&quot;/tag/11/&quot; target=&quot;_blank&quot;&gt;&lt;/a&gt;&lt;br /&gt;</td></tr><tr><td>Раздают</td><td>2</td></tr><tr><td>Сидер замечен</td><td>01-01-2024 12:00:00</td></tr></table><div id="comments">Язык: английский</div>`), nil
 		case "/download/26764":
@@ -47,6 +47,9 @@ func TestRuTorSearchDownload(t *testing.T) {
 		t.Fatalf("rows=%+v notes=%v err=%v", rows, notes, err)
 	}
 	item := rows[0]
+	if item.CoverURL != "https://i124.fastpic.org/big/2024/cover.png" {
+		t.Fatal(item.CoverURL)
+	}
 	if item.Duration != "11:16:59" {
 		t.Fatalf("duration %q", item.Duration)
 	}

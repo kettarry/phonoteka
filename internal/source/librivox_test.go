@@ -25,7 +25,7 @@ func TestLibriVoxReaderSearchDownload(t *testing.T) {
 			b, _ := json.Marshal(map[string]string{"status": "SUCCESS", "results": results})
 			return response(string(b)), nil
 		case "/russian-book/":
-			return response(`<h1>Детство</h1><p class="book-page-author"><a>Leo Tolstoy <span>(1828 - 1910)</span></a><a>Doe, Jane</a></p><p class="book-page-genre"><span>Language:</span> Russian</p><dl><dt>Read by:</dt><dd><a href="https://librivox.org/reader/2">Иван Иванов</a></dd><dt>Meta Coordinator:</dt><dd><a href="https://librivox.org/reader/3">Редактор</a></dd><dt>Download torrent</dt><dd><a href="https://www.archive.org/download/test/test.torrent">Torrent</a></dd><dt>Running Time:</dt><dd>3:30:37</dd><dt>Zip file size:</dt><dd>97 MB</dd><dt>Whole book (zip file)</dt><dd><a href="https://archive.org/compress/test/formats=64KBPS MP3&amp;file=/test.zip">Download</a></dd></dl><table><tr><td><a href="https://librivox.org/reader/295">Yakovlev Valery</a></td></tr></table>`), nil
+			return response(`<a class="download-cover" href="https://archive.org/download/id/cover.jpg">Download cover art</a><h1>Детство</h1><p class="book-page-author"><a>Leo Tolstoy <span>(1828 - 1910)</span></a><a>Doe, Jane</a></p><p class="book-page-genre"><span>Language:</span> Russian</p><dl><dt>Read by:</dt><dd><a href="https://librivox.org/reader/2">Иван Иванов</a></dd><dt>Meta Coordinator:</dt><dd><a href="https://librivox.org/reader/3">Редактор</a></dd><dt>Download torrent</dt><dd><a href="https://www.archive.org/download/test/test.torrent">Torrent</a></dd><dt>Running Time:</dt><dd>3:30:37</dd><dt>Zip file size:</dt><dd>97 MB</dd><dt>Whole book (zip file)</dt><dd><a href="https://archive.org/compress/test/formats=64KBPS MP3&amp;file=/test.zip">Download</a></dd></dl><table><tr><td><a href="https://librivox.org/reader/295">Yakovlev Valery</a></td></tr></table>`), nil
 		case "/download/test/test.torrent":
 			return response("metadata"), nil
 		default:
@@ -38,6 +38,9 @@ func TestLibriVoxReaderSearchDownload(t *testing.T) {
 		t.Fatalf("rows=%+v notes=%v err=%v", rows, notes, err)
 	}
 	item := rows[0]
+	if item.CoverURL != "https://archive.org/download/id/cover.jpg" {
+		t.Fatal(item.CoverURL)
+	}
 	if item.ID != "russian-book" || item.Author != "Leo Tolstoy, Doe, Jane" || !slices.Equal(item.Authors, []string{"Leo Tolstoy", "Doe, Jane"}) || len(item.Readers) != 2 || slices.Contains(item.Readers, "Редактор") || !slices.Equal(item.ReaderAliases["Yakovlev Valery"], []string{"Валерий Яковлев"}) || item.Size == nil || *item.Size != 97*1024*1024 || item.SizeLabel != "ZIP" || !strings.Contains(item.Direct, "%20") {
 		t.Fatalf("%+v", item)
 	}

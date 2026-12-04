@@ -31,6 +31,7 @@ type Recording struct {
 	Matched  []string       `json:"matched"`
 	Size     *int64         `json:"size"`
 	Duration string         `json:"duration"`
+	CoverURL string         `json:"cover_url,omitempty"`
 	PageURL  string         `json:"page_url,omitempty"`
 	Download string         `json:"download"`
 	Direct   string         `json:"direct"`
@@ -176,6 +177,7 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 	confirmed := make([]model.Item, 0, len(fresh))
 	candidateIDs := map[string]bool{}
 	for i := range fresh {
+		fresh[i].CoverURL = model.PublicCoverURL(source, fresh[i].CoverURL)
 		if fresh[i].Details["language_unverified"] == true {
 			candidates = append(candidates, fresh[i])
 			candidateIDs[fresh[i].ID] = true
@@ -245,6 +247,7 @@ func (l *Library) Find(ctx context.Context, source string, a model.Adapter, kind
 			default:
 				r.Origin = "site"
 			}
+			r.CoverURL = model.PublicCoverURL(source, item.CoverURL)
 			r.PageURL = ReleasePage(source, item.ID, item.PageURL)
 			if r.Readers == nil {
 				r.Readers = []string{}

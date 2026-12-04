@@ -41,7 +41,7 @@ func TestNNMClubSearchAndDownload(t *testing.T) {
 			if r.URL.Query().Get("t") != "1902748" {
 				t.Error("wrong topic ID")
 			}
-			s := `<div class="postbody">Автор: Клиффорд Саймак<br>Читает: Марина Ракитина<br>Продолжительность: 01:09:05<br>Язык озвучки: русский</div><div class="postbody">Язык озвучки: английский</div>`
+			s := `<div class="postbody"><img src="https://i2.imageban.ru/out/2026/cover.jpg">Автор: Клиффорд Саймак<br>Читает: Марина Ракитина<br>Продолжительность: 01:09:05<br>Язык озвучки: русский</div><div class="postbody">Язык озвучки: английский</div>`
 			encoded, _ := charmap.Windows1251.NewEncoder().String(s)
 			res := response(encoded)
 			res.Header.Set("Content-Type", "text/html; charset=windows-1251")
@@ -60,6 +60,9 @@ func TestNNMClubSearchAndDownload(t *testing.T) {
 		t.Fatalf("rows=%+v notes=%v err=%v", rows, notes, e)
 	}
 	it := rows[0]
+	if it.CoverURL != "https://i2.imageban.ru/out/2026/cover.jpg" {
+		t.Fatal(it.CoverURL)
+	}
 	if it.ID != "1902748" || it.Author != "Клиффорд Саймак" || !slices.Equal(it.Readers, []string{"Марина Ракитина"}) || it.Duration != "01:09:05" || it.Seeds == nil || *it.Seeds != 0 || it.Observed == nil || it.Size == nil || *it.Size != 26738688 {
 		t.Fatalf("%+v", it)
 	}

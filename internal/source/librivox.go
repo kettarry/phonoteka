@@ -255,6 +255,12 @@ func (a *LibriVox) book(ctx context.Context, address string, requested []string)
 			}
 		}
 	}
+	for _, a := range elements(root, "a") {
+		if hasClass(a, "download-cover") {
+			item.CoverURL = coverURL("librivox", address, attr(a, "href"))
+			break
+		}
+	}
 	item.Duration = nodeText(fields["running time"])
 	item.Size = parseSize(nodeText(fields["zip file size"]))
 	item.SizeLabel = "ZIP"

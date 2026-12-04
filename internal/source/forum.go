@@ -38,7 +38,7 @@ func loginForm(doc *html.Node) bool {
 	return false
 }
 
-func forumRelease(ctx context.Context, client *http.Client, c candidate, source, postClass string) release {
+func forumRelease(ctx context.Context, client *http.Client, c candidate, sourceID, source, postClass string) release {
 	data, headers, err := read(ctx, client, c.card, 1<<20)
 	if err != nil {
 		return c.unavailableCard(err)
@@ -49,6 +49,7 @@ func forumRelease(ctx context.Context, client *http.Client, c candidate, source,
 		if n.Type != html.ElementNode || !hasClass(n, postClass) {
 			continue
 		}
+		c.coverURL = leadCover(sourceID, c.card, n)
 		card := blockText(n)
 		if !c.russian(card, false) {
 			if strings.TrimSpace(card) != "" && c.languageUnspecified(card) {

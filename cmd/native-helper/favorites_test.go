@@ -268,10 +268,18 @@ func TestDownloadFavoriteFromOfflineIndexAfterRestart(t *testing.T) {
 		return nil, errors.New("source offline")
 	}, nil)
 	const title = "Детство"
+	const cover = "https://archive.org/download/test/art.jpg"
 	for source, ids := range map[string][]string{"librivox": {"detstvo-test", "another-release"}, store.DirectNNM: {"101"}} {
 		var cached []model.Item
 		for _, id := range ids {
-			cached = append(cached, model.Item{ID: id, Title: title, HasTorrent: true})
+			item := model.Item{ID: id, Title: title, HasTorrent: true}
+			switch id {
+			case "detstvo-test":
+				item.CoverURL = cover
+			case "another-release":
+				item.CoverURL = cover + "?token=private"
+			}
+			cached = append(cached, item)
 		}
 		if err := idx.Save(t.Context(), source, "audiobook", cached, time.Now().Add(-80*24*time.Hour)); err != nil {
 			t.Fatal(err)
@@ -289,6 +297,13 @@ func TestDownloadFavoriteFromOfflineIndexAfterRestart(t *testing.T) {
 			if len(books) != 1 || e.Type != "done" || books[0].Filename == "" || books[0].Origin != "index" {
 				t.Fatal(source, books, e)
 			}
+			wantCover := ""
+			if row.Page == "https://librivox.org/detstvo-test/" {
+				wantCover = cover
+			}
+			if row.CoverURL != wantCover || books[0].CoverURL != wantCover {
+				t.Fatal(row, books[0])
+			}
 			saved = append(saved, books[0])
 		}
 	}
@@ -298,7 +313,14 @@ func TestDownloadFavoriteFromOfflineIndexAfterRestart(t *testing.T) {
 	c.stop(t)
 	// This process starts with a new search index and fresh download handles.
 	c = startShelfIPC(t, profile)
-	for _, book := range saved {
+	restored, done := c.run(t, request{Op: "shelfList"})
+	if done.Type != "done" || len(restored) != len(saved) {
+		t.Fatal(restored, done)
+	}
+	for _, book := range restored {
+		if book.Page == "https://librivox.org/detstvo-test/" && book.CoverURL != cover {
+			t.Fatal(book)
+		}
 		path := filepath.Join(t.TempDir(), "book.torrent")
 		r := request{Op: "save", Action: "shelf", Kind: "torrent", Item: book.ID, Path: path}
 		if book.Source == store.DirectNNM {

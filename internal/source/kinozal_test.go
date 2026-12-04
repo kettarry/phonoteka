@@ -24,7 +24,7 @@ func TestKinozalRecording(t *testing.T) {
 				}
 				return response(`<table><tr><td class=bt><img onclick="cat(2)"></td><td class=nam><a href="/details.php?id=2151100">Две книги</a></td><td>12</td><td>4.08 ГБ</td><td class=sl_s>0</td></tr></table>`), nil
 			case "/details.php":
-				return response(`<div class="bx1 justify lbls"><h2>Автор: Автор<br>Озвучивает: <a>Сибиряк</a></h2></div><div id=tabs>Продолжительность: 75:37:32<br>Язык: ` + tc.lang + `</div><div id=cem>Язык: Русский</div>`), nil
+				return response(`<img class="p200" src="/i/poster/1/2/book.jpg"><div class="bx1 justify lbls"><h2>Автор: Автор<br>Озвучивает: <a>Сибиряк</a></h2></div><div id=tabs>Продолжительность: 75:37:32<br>Язык: ` + tc.lang + `</div><div id=cem>Язык: Русский</div>`), nil
 			case "/download.php":
 				if r.URL.Query().Get("id") != "2151100" {
 					t.Error("wrong release")
@@ -41,6 +41,9 @@ func TestKinozalRecording(t *testing.T) {
 		}
 		if len(items) > 0 {
 			it := items[0]
+			if it.CoverURL != "https://kinozal.me/i/poster/1/2/book.jpg" {
+				t.Fatal(it.CoverURL)
+			}
 			if it.ID != "2151100" || len(it.Readers) != 1 || it.Readers[0] != "Сибиряк" || it.Size == nil || it.Seeds == nil || *it.Seeds != 0 {
 				t.Fatal(it)
 			}
