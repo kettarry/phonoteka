@@ -7,14 +7,14 @@
 [![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.1.1-macos/Phonoteka-1.1.1-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.1.1](https://github.com/kettarry/phonoteka/releases/tag/v1.1.1-macos)
+**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.2.0-macos/Phonoteka-1.2.0-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.2.0](https://github.com/kettarry/phonoteka/releases/tag/v1.2.0-macos)
 
 ![Поиск «Детство» по пяти источникам и карточка выбранного исполнения](docs/screenshots/search.jpg)
 
 ## Установка
 
 1. Откройте скачанный DMG и перетащите **Фонотеку** в **Программы**.
-2. Запустите Фонотеку из **Программ**. У сборки 1.1.1 нет нотариализации Apple. Если macOS запросит подтверждение, следуйте [инструкции Apple для первого запуска](https://support.apple.com/ru-ru/102445).
+2. Запустите Фонотеку из **Программ**. У сборки 1.2.0 нет нотариализации Apple. Если macOS запросит подтверждение, следуйте [инструкции Apple для первого запуска](https://support.apple.com/ru-ru/102445).
 
 Если раньше вы запускали `Аудиокниги.command`, сначала завершите её через Ctrl+C.
 
