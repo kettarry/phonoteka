@@ -10,10 +10,18 @@
     <key>CFBundleDisplayName</key><string>Фонотека</string>
     <key>CFBundleName</key><string>Фонотека</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.2.0</string>
-    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleShortVersionString</key><string>1.3.0</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.books</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>SUPublicEDKey</key><string>wLjs7UesSIuenW2PlFhBwoUXXviFf2Xz6kAV+SkA3jU=</string>
+    <key>SUFeedURL</key><string>https://github.com/kettarry/phonoteka/releases/latest/download/appcast.xml</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>86400</integer>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
 </dict>
 </plist>

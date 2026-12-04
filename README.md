@@ -3,13 +3,14 @@
 Ищите русскоязычные аудиокниги по названию, автору или голосу любимого чтеца. Фонотека собирает исполнения из LibriVox, RuTracker, RuTor, NNM-Club и Кинозала в одном окне на Mac. В карточке записи можно сравнить чтецов и длительность, скачать книгу или отложить её на потом.
 
 [![CI](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml)
+[![Покрытие тестами Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
 [![Security](https://github.com/kettarry/phonoteka/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
 [![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.2.0-macos/Phonoteka-1.2.0-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.2.0](https://github.com/kettarry/phonoteka/releases/tag/v1.2.0-macos)
 
-![Поиск «Детство» по пяти источникам и карточка выбранного исполнения](docs/screenshots/search.jpg)
+![Поиск книги «Детство» с обложками двух исполнений LibriVox](docs/screenshots/search.jpg)
 
 ## Установка
 
@@ -18,13 +19,19 @@
 
 Если раньше вы запускали `Аудиокниги.command`, сначала завершите её через Ctrl+C.
 
+## Обновление приложения
+
+Начиная с версии 1.3.0, Фонотека при работе раз в сутки проверяет стабильные выпуски на GitHub. Когда появляется новая версия, приложение предлагает установить её и перезапуститься. Обновление можно отложить. Для проверки в любой момент выберите **Фонотека → Проверить обновления…**. Автоматическую проверку можно отключить в настройках (⌘,).
+
+С версии 1.2.0 и более ранних потребуется один раз обновиться вручную. Когда в [GitHub Releases](https://github.com/kettarry/phonoteka/releases/latest) появится версия 1.3.0 или новее, скачайте DMG, завершите Фонотеку и замените её в папке **Программы**. Избранное и настройки хранятся отдельно от приложения.
+
 ## От поиска до прослушивания
 
 - **Поиск по чтецу.** В строке **Чтецы** нажмите **Добавить…**, введите имя и нажмите **Найти**. Можно уточнить запрос названием книги или автором.
 - **Скачивание.** В карточке LibriVox нажмите **Сохранить аудиокнигу…**. Для раздачи выберите **Сохранить .torrent…** и откройте файл в торрент-клиенте. Если трекер запросит проверку браузера, выберите **Скачать через браузер…**.
 - **Избранное.** Нажмите **Добавить в избранное** в карточке. На полке можно сгруппировать записи по дате добавления, чтецу или автору.
 
-![Полка избранного с группировкой по чтецу и карточкой «Отрочество»](docs/screenshots/favorites.jpg)
+![Избранное с обложками и группировкой по чтецу](docs/screenshots/favorites.jpg)
 
 ## Сборка из исходников
 

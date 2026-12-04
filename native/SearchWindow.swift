@@ -9,6 +9,13 @@ private final class WindowNavigation: ObservableObject {
 }
 
 struct SearchWindow: View {
+  static let windowTitle: String = {
+    let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Фонотека"
+    guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+          !version.isEmpty else { return name }
+    return "\(name) \(version)"
+  }()
+
   @ObservedObject var library: Library
   @FocusState private var focus: SearchField?
   @Environment(\.openSettings) private var openSettings
