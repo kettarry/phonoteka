@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
-	"gitlab.com/kettary/media-search/internal/httpapi"
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/httpapi"
+	"github.com/kettarry/phonoteka/internal/model"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 // Compare the public web API with events delivered over the native pipe. A

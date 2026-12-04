@@ -3,8 +3,8 @@ package search
 import (
 	"context"
 	"errors"
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/model"
+	"github.com/kettarry/phonoteka/internal/store"
 	"slices"
 	"testing"
 	"time"

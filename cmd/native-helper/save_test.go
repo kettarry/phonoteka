@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"gitlab.com/kettary/media-search/internal/source"
+	"github.com/kettarry/phonoteka/internal/source"
 	"io"
 	"net/http"
 	"os"

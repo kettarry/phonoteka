@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/catalogupdate"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/session"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/catalogupdate"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/session"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 func Open(ctx context.Context, profile, resources, loginHelper string) (*Service, error) {

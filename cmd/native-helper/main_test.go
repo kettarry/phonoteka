@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/session"
-	"gitlab.com/kettary/media-search/internal/store"
-	"gitlab.com/kettary/media-search/internal/torrent"
+	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/session"
+	"github.com/kettarry/phonoteka/internal/store"
+	"github.com/kettarry/phonoteka/internal/torrent"
 )
 
 func TestAtomicSaveRetainsExistingFile(t *testing.T) {

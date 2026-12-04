@@ -17,7 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/source"
+	"github.com/kettarry/phonoteka/internal/source"
 )
 
 type testPublisher struct {

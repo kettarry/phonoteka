@@ -17,9 +17,9 @@ import (
 	"sync"
 	"syscall"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
-	"gitlab.com/kettary/media-search/internal/source"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/source"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 const protocolVersion = 1

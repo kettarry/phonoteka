@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 // Set PHONOTEKA_LEGACY_CLI to the pre-lock macOS CLI to exercise migration

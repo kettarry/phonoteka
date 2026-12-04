@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
-	"gitlab.com/kettary/media-search/internal/model"
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/source"
-	"gitlab.com/kettary/media-search/internal/store"
+	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/model"
+	"github.com/kettarry/phonoteka/internal/search"
+	"github.com/kettarry/phonoteka/internal/source"
+	"github.com/kettarry/phonoteka/internal/store"
 )
 
 // Fixtures exercise the production settings, index, search and torrent validation

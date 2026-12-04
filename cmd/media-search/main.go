@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
-	"gitlab.com/kettary/media-search/internal/httpapi"
+	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/httpapi"
 )
 
 func run() error {

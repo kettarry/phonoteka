@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/source"
+	"github.com/kettarry/phonoteka/internal/source"
 )
 
 const Filename = "rutracker-books.sqlite"

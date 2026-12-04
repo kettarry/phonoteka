@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os/exec"
 
-	"gitlab.com/kettary/media-search/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/appservice"
 )
 
 func (h *Handler) browser(w http.ResponseWriter, r *http.Request, raw []byte) {

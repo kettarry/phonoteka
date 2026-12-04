@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go and web client
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+      - name: Check formatting
+        run: |
+          files=$(gofmt -l cmd internal media)
+          if [[ -n "$files" ]]; then
+            echo "$files"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race -coverprofile=coverage.out ./...
+      - name: Check Go coverage
+        env:
+          MIN_COVERAGE: 75
+        run: |
+          go tool cover -func=coverage.out > coverage.txt
+          total=$(awk '/^total:/ {print $NF}' coverage.txt)
+          echo "Go statement coverage: **$total** (minimum $MIN_COVERAGE%)." >> "$GITHUB_STEP_SUMMARY"
+          awk -v total="${total%\%}" -v minimum="$MIN_COVERAGE" 'BEGIN {exit !(total+0 >= minimum)}'
+      - run: go build ./...
+      - run: node --check media/static/app.js

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.com/kettary/media-search/internal/model"
+	"github.com/kettarry/phonoteka/internal/model"
 	"golang.org/x/net/html"
 	"golang.org/x/net/publicsuffix"
 	"golang.org/x/text/encoding/charmap"
