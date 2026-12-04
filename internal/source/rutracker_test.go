@@ -1,11 +1,15 @@
 package source
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kettarry/phonoteka/internal/model"
 )
 
 const ruList = `<table id="tor-tbl"><tbody><tr><td>1</td><td>+</td><td class="f-name-col"><div class="f-name"><a href="viewforum.php?f=402">Аудиокниги</a></div></td><td class="t-title-col"><div class="t-title"><a class="tLink" href="viewtopic.php?t=341">Одна книга</a></div></td><td class="u-name-col">Имя загрузившего</td><td class="tor-size" data-ts_text="1920"><a class="tr-dl" href="dl.php?t=341">Скачать</a></td><td><b>0</b></td><td>5</td></tr></tbody></table>`
@@ -108,7 +112,7 @@ func TestRuTrackerRedirectRequiresLogin(t *testing.T) {
 }
 
 func TestRuTrackerCatalogTopicCover(t *testing.T) {
-	const id = "6653335"
+	const id = "9000000000000001"
 	card := ruPost
 	requests := 0
 	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -128,5 +132,52 @@ func TestRuTrackerCatalogTopicCover(t *testing.T) {
 	}
 	if got := site.TopicCover(t.Context(), "1&start=20"); got != "" || requests != 2 {
 		t.Fatal(got, requests)
+	}
+}
+
+func TestRuTrackerArchivedPoster(t *testing.T) {
+	const id = "6938702"
+	const want = "https://i129.fastpic.org/big/2026/1116/cf/684aea35ab7f3ab183ae3e507058c7cf.jpg"
+	path := filepath.Join(t.TempDir(), "books.sqlite")
+	if _, err := ImportRuTrackerCatalog(t.Context(), path, strings.NewReader(catalogRow("490", 6938702, "Роулинг - Кубок Огня [Семён Ващенко, 2026, MP3]"))); err != nil {
+		t.Fatal(err)
+	}
+	books, _, err := NewRuTrackerCatalog(path).Search(t.Context(), "audiobook", "Кубок Огня", nil)
+	if err != nil || len(books) != 1 || books[0].CoverURL != want {
+		t.Fatalf("искали обложку в каталоге: %+v, %v", books, err)
+	}
+	calls := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		res := response("Access denied")
+		res.StatusCode = http.StatusForbidden
+		return res, nil
+	})}
+	tracker := NewRuTracker(client)
+	if got := tracker.TopicCover(t.Context(), id); got != want || calls != 1 {
+		t.Fatal("ссылка для старого избранного при HTTP 403:", got, calls)
+	}
+	if got := tracker.TopicCover(t.Context(), id+"0"); got != "" {
+		t.Fatal("обложка другого издания:", got)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := tracker.TopicCover(ctx, id); got != "" || calls != 2 {
+		t.Fatal("отмена запроса:", got, calls)
+	}
+}
+
+func TestBundledRuTrackerCoverIndex(t *testing.T) {
+	rows := ruTrackerCoverRows()
+	if len(rows) == 0 {
+		t.Fatal("пустой индекс обложек")
+	}
+	var previous string
+	for _, row := range rows {
+		id, raw, ok := strings.Cut(row, "\t")
+		if !ok || !topicNumber.MatchString(id) || id <= previous || raw == "" || raw != model.PublicCoverURL("rutracker", raw) {
+			t.Fatalf("неверный адрес или порядок темы %q после %q", id, previous)
+		}
+		previous = id
 	}
 }

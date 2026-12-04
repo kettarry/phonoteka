@@ -127,3 +127,22 @@ func TestLibriVoxPartialSearch(t *testing.T) {
 		})
 	}
 }
+
+func TestLibriVoxSavedEditionCover(t *testing.T) {
+	const poster = "https://ia601005.us.archive.org/13/items/LibrivoxCdCoverArt33/dubrovsky_1411.jpg"
+	site := NewLibriVox()
+	calls := 0
+	site.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.String() != "https://librivox.org/dubrovsky-by-alexander-pushkin/" {
+			t.Fatal(r.URL)
+		}
+		return response(`<h1>Дубровский</h1><p class="book-page-genre">Language: Russian</p><a class="download-cover" href="` + poster + `">Download cover art</a>`), nil
+	})
+	if got := site.TopicCover(t.Context(), "../other"); got != "" || calls != 0 {
+		t.Fatal(got, calls)
+	}
+	if got := site.TopicCover(t.Context(), "dubrovsky-by-alexander-pushkin"); got != poster || calls != 1 {
+		t.Fatal(got, calls)
+	}
+}

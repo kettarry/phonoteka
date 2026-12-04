@@ -23,6 +23,59 @@ func response(body string) *http.Response {
 	return &http.Response{StatusCode: 200, Header: http.Header{"Date": {"Tue, 01 Dec 2026 10:00:00 GMT"}}, Body: io.NopCloser(strings.NewReader(body))}
 }
 
+func TestRuTorFavoriteTopicCover(t *testing.T) {
+	const poster = "https://s1.hostingkartinok.com/uploads/images/2022/08/1cd8f86869727d7b6761e140d52d516e.png"
+	a := NewRuTor()
+	calls := 0
+	redirect := false
+	a.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if (r.URL.Host != "rutor.is" && r.URL.Host != "rutor.info") || r.URL.Path != "/torrent/885102" || r.Method != http.MethodGet || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+			t.Fatalf("unexpected request to %s", r.URL)
+		}
+		resp := response(`<div id="details"><img src="` + poster + `"></div>`)
+		if redirect {
+			resp.StatusCode = http.StatusFound
+			resp.Header.Set("Location", "https://example.org/torrent/885102")
+		}
+		return resp, nil
+	})
+	for _, invalid := range []string{"", "885102/other", "12345678901234567"} {
+		if got := a.TopicCover(t.Context(), invalid); got != "" || calls != 0 {
+			t.Fatalf("invalid topic %q made %d requests, returned %q", invalid, calls, got)
+		}
+	}
+	if got := a.TopicCover(t.Context(), "885102"); got != poster || calls != 1 {
+		t.Fatalf("poster %q, requests %d", got, calls)
+	}
+	redirect = true
+	if got := a.TopicCover(t.Context(), "885102"); got != "" || calls != 3 {
+		t.Fatalf("redirect returned %q, requests %d", got, calls)
+	}
+	var hosts []string
+	a.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		hosts = append(hosts, r.URL.Host)
+		if r.URL.Host == "rutor.is" {
+			return nil, errors.New("unavailable")
+		}
+		return response(`<div id="details"><img src="` + poster + `"></div>`), nil
+	})
+	if got := a.TopicCover(t.Context(), "885102"); got != poster || !slices.Equal(hosts, []string{"rutor.is", "rutor.info"}) {
+		t.Fatal(got, hosts)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	a.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "rutor.is" {
+			t.Fatal("unexpected mirror after cancellation")
+		}
+		cancel()
+		return nil, ctx.Err()
+	})
+	if got := a.TopicCover(ctx, "885102"); got != "" {
+		t.Fatal(got)
+	}
+}
+
 func TestRuTorSearchDownload(t *testing.T) {
 	a := NewRuTor()
 	a.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {

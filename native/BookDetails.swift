@@ -31,16 +31,17 @@ private struct CoverArtwork<Content: View>: View {
     let key = BookCoverKey(url: CoverAddress.url(book.coverURL), topic: book.coverTopic)
     content(loaded.artwork?.key == key ? loaded.artwork?.image : nil)
       .task(id: key) { [key] in
-        var address = key.url
-        if address == nil, let topic = key.topic {
-          address = CoverAddress.url(await requests.resolve(topic)?.absoluteString)
+        var image: CGImage?
+        if let url = key.url {
+          image = try? await CoverImages.shared.image(for: url)
         }
         guard !Task.isCancelled else { return }
-        guard let url = address else {
-          loaded.artwork = nil
-          return
+        if image == nil, let topic = key.topic,
+          let url = CoverAddress.url(await requests.resolve(topic)?.absoluteString),
+          !Task.isCancelled {
+          if url != key.url { image = try? await CoverImages.shared.image(for: url) }
+          if image == nil && !Task.isCancelled { requests.discard(url, for: topic) }
         }
-        let image = try? await CoverImages.shared.image(for: url)
         guard !Task.isCancelled else { return }
         loaded.artwork = image.map { (key, $0) }
       }

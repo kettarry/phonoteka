@@ -196,6 +196,12 @@ final class CatalogCoverRequests {
     }
   }
 
+  func discard(_ url: URL, for topic: CoverTopic) {
+    if cache.object(forKey: topic.cacheKey) == url as NSURL {
+      cache.removeObject(forKey: topic.cacheKey)
+    }
+  }
+
   func receive(_ event: HelperEvent) -> Bool {
     guard let id = event.id, let topic = running.removeValue(forKey: id) else { return false }
     if pending[topic]?.requestID == id, let job = pending.removeValue(forKey: topic) {

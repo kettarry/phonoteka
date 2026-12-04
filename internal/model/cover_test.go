@@ -27,6 +27,27 @@ func TestPublicCoverURLRejectsPrivateOrUnrelatedFiles(t *testing.T) {
 	}
 }
 
+func TestRuTorHostingKartinokCover(t *testing.T) {
+	const cdn = "https://s1.hostingkartinok.com"
+	const file = "1cd8f86869727d7b6761e140d52d516e.png"
+	const path = "/uploads/images/2022/08/" + file
+	for _, tc := range []struct{ source, raw, want string }{
+		{"rutor", cdn + path, cdn + path},
+		{"rutracker", cdn + path, cdn + path},
+		{"nnmclub", cdn + path, ""},
+		{"rutor", "https://s1.hostingkartinok.com.example.org" + path, ""},
+		{"rutor", cdn + "/uploads/images/2022/13/" + file, ""},
+		{"rutor", cdn + "/uploads/images/2022/08/cover.png", ""},
+		{"rutor", cdn + "/uploads/images/2022%2F08/" + file, ""},
+		{"rutor", cdn + "/user/" + file, ""},
+		{"rutor", cdn + path + "?token=private", ""},
+	} {
+		if got := PublicCoverURL(tc.source, tc.raw); got != tc.want {
+			t.Errorf("PublicCoverURL(%q, %q) = %q, want %q", tc.source, tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestNNMUsesTrackerCache(t *testing.T) {
 	const original = "https://i4.fastpic.org/big/2010/1219/3c/65e094305a94bfd18c7036b6d247873c.jpg"
 	const oldHTTP = "http://i4.fastpic.org/big/2010/1219/3c/65e094305a94bfd18c7036b6d247873c.jpg"
@@ -62,6 +83,90 @@ func TestNNMUsesTrackerCache(t *testing.T) {
 	} {
 		if got := PublicCoverURL(tc.source, tc.raw); got != tc.want {
 			t.Errorf("PublicCoverURL(%q, %q) = %q, want %q", tc.source, tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestNNMArchivedLeadImages(t *testing.T) {
+	const wrapper = "https://nnmstatic.win/forum/image.php?link="
+	for _, file := range []string{
+		"http://s56.radikal.ru/i154/1706/e0/4f9c46c91e18.jpg",
+		"http://savepic.ru/6772394.jpg",
+		"https://funkyimg.com/i/2WGEK.jpg",
+	} {
+		want := wrapper + url.QueryEscape(file)
+		if got := PublicCoverURL("nnmclub", wrapper+file); got != want {
+			t.Errorf("cached first post image = %q, want %q", got, want)
+		}
+		if PublicCoverURL("nnmclub", file) != "" || PublicCoverURL("rutor", want) != "" {
+			t.Errorf("accepted archived image outside its NNM wrapper: %s", file)
+		}
+	}
+	for _, file := range []string{
+		"http://img585.imageshack.us/img585/4903/12881896091vlastelinkol.jpg",
+		"http://savepic.ru/account/6772394.jpg", "https://funkyimg.com/i/cover.png",
+		"https://funkyimg.com.evil.example/i/2WGEK.jpg", "https://savepic.ru/6772394.jpg?token=secret",
+	} {
+		if got := PublicCoverURL("nnmclub", wrapper+url.QueryEscape(file)); got != "" {
+			t.Errorf("accepted %q: %q", file, got)
+		}
+	}
+}
+
+func TestRuTorCDNBunnyCover(t *testing.T) {
+	const host = "https://cdnbunny.org"
+	const file = "9iN7uhtL5aoUh9GMkX7i069JY4K.jpg"
+	const image = host + "/1/i/9i/" + file
+	if got := PublicCoverURL("rutor", image); got != image {
+		t.Errorf("cover = %q, want %q", got, image)
+	}
+	if PublicCoverURL("rutracker", image) != "" {
+		t.Fatal("accepted file for unrelated source")
+	}
+	for _, raw := range []string{
+		host + "/user/9i/" + file, host + "/1/i/9i/cover.jpg",
+		host + "/1/i/9i%2F" + file, image + "?token=private",
+		"https://cdnbunny.org.example/1/i/9i/" + file,
+	} {
+		if got := PublicCoverURL("rutor", raw); got != "" {
+			t.Errorf("accepted %q: %q", raw, got)
+		}
+	}
+}
+
+func TestLibriVoxCoverOnArchiveStorage(t *testing.T) {
+	const poster = "https://ia601005.us.archive.org/13/items/LibrivoxCdCoverArt33/dubrovsky_1411.jpg"
+	if got := PublicCoverURL("librivox", poster); got != poster {
+		t.Fatal(got)
+	}
+	for _, raw := range []string{
+		"https://ia601005.us.archive.org/account/avatar.jpg",
+		"https://ia601005.us.archive.org.example.org/13/items/test/cover.jpg",
+		"https://ia601005.us.archive.org/13/items/id/a/cover.jpg",
+		poster + "?token=abcd",
+	} {
+		if got := PublicCoverURL("librivox", raw); got != "" {
+			t.Fatalf("unexpected cover: %s", got)
+		}
+	}
+	if got := PublicCoverURL("rutracker", poster); got != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestRuTrackerYouTubeFirstPostImage(t *testing.T) {
+	const poster = "https://i.ytimg.com/vi/3YwgJ8FbMu0/hqdefault.jpg"
+	if PublicCoverURL("rutracker", poster) != poster || PublicCoverURL("rutor", poster) != "" {
+		t.Fatal("wrong sources for YouTube poster")
+	}
+	for _, raw := range []string{
+		"https://i.ytimg.com/vi/id/hqdefault.jpg",
+		"https://i.ytimg.com/vi/3YwgJ8FbMu0/other.jpg",
+		"https://i.ytimg.com.evil.test/vi/3YwgJ8FbMu0/hqdefault.jpg",
+		poster + "?token=abcd",
+	} {
+		if got := PublicCoverURL("rutracker", raw); got != "" {
+			t.Fatal(got)
 		}
 	}
 }

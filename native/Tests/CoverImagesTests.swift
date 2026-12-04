@@ -48,9 +48,134 @@ private final class ArtworkProtocol: URLProtocol {
   }
 }
 
+// A genuine PNG with enough pixel data to span multiple 8 KiB ranges.
+private final class RangeProtocol: URLProtocol {
+  static let png = makePNG(width: 96, height: 64)
+  static let largePNG = makePNG(width: 384, height: 256)
+  private static func makePNG(width: Int, height: Int) -> Data {
+    var seed: UInt32 = 1
+    let pixels = Data((0..<(width * height * 3)).map { _ in
+      seed = seed &* 1664525 &+ 1013904223
+      return UInt8(truncatingIfNeeded: seed >> 24)
+    })
+    let provider = CGDataProvider(data: pixels as CFData)!
+    let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 24,
+      bytesPerRow: width * 3, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: [],
+      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let encoded = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(encoded, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, image, nil)
+    precondition(CGImageDestinationFinalize(destination) && encoded.length > 16384)
+    return encoded as Data
+  }
+  static let queue = DispatchQueue(label: "range-fixture")
+  static var requests: [URL: [URLRequest]] = [:]
+  static let stopped = DispatchSemaphore(value: 0)
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    let url = request.url!
+    let name = url.lastPathComponent
+    Self.queue.sync { Self.requests[url, default: []].append(request) }
+    guard let range = request.value(forHTTPHeaderField: "Range") else {
+      if name == "short.jpg" {
+        send(200, ["Content-Length": String(Self.png.count)], Self.png.prefix(100))
+      } else {
+        client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+      }
+      return
+    }
+    let offsets = range.dropFirst("bytes=".count).split(separator: "-").map { Int($0)! }
+    let file = name == "large-success.jpg" ? Self.largePNG : Self.png
+    let start = offsets[0], end = min(offsets[1], file.count - 1)
+    if name == "cancel.jpg" && start > 0 { return }
+    if name == "ignored.jpg" || name == "replaced.jpg" && start > 0 {
+      send(200, [:], ArtworkProtocol.png)
+      return
+    }
+    var length = file.count
+    if name == "oversized.jpg" { length = 4 * 1024 * 1024 + 1 }
+    if name == "budget.jpg" { length = 1024 * 1024 }
+    if name == "length.jpg" && start > 0 { length += 1 }
+    let declaredStart = name == "offset.jpg" && start > 0 ? start - 1 : start
+    var fields = ["Content-Range": "bytes \(declaredStart)-\(end)/\(length)", "ETag": #""original""#]
+    var payload = file.subdata(in: start..<(end + 1))
+    switch name {
+    case "changed.jpg" where start > 0: fields["ETag"] = #""new""#
+    case "weak.jpg": fields["ETag"] = #"W/"original""#
+    case "missing.jpg" where start > 0: fields["ETag"] = nil
+    case "truncated.jpg" where start > 0: payload.removeLast()
+    case "compressed.jpg": fields["Content-Encoding"] = "gzip"
+    default: break
+    }
+    send(206, fields, payload)
+  }
+
+  private func send(_ status: Int, _ headers: [String: String], _ payload: Data) {
+    let response = HTTPURLResponse(url: request.url!, statusCode: status,
+      httpVersion: "HTTP/1.1", headerFields: headers)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: payload)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {
+    if request.url?.lastPathComponent == "cancel.jpg",
+      request.value(forHTTPHeaderField: "If-Range") != nil { Self.stopped.signal() }
+  }
+}
+
 @main
 struct CoverImagesTests {
+  private static func checkRanges() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [RangeProtocol.self]
+    let images = CoverImages(configuration: config)
+    let base = URL(string: "https://i129.fastpic.org/big/2026/")!
+    for name in ["recovered.jpg", "short.jpg", "ignored.jpg", "replaced.jpg", "large-success.jpg"] {
+      let url = base.appendingPathComponent(name)
+      let image = try await images.image(for: url)
+      let fullReplacement = name == "ignored.jpg" || name == "replaced.jpg"
+      precondition(image?.width == (fullReplacement || name == "large-success.jpg" ? 256 : 96), name)
+      let requests = RangeProtocol.queue.sync { RangeProtocol.requests[url]! }
+      precondition(requests[0].value(forHTTPHeaderField: "Range") == nil)
+      precondition(requests[1].value(forHTTPHeaderField: "Range") == "bytes=0-8191")
+      precondition(requests[1].value(forHTTPHeaderField: "If-Range") == nil)
+      if !fullReplacement {
+        if name == "large-success.jpg" {
+          precondition(RangeProtocol.largePNG.count > 24 * 8192 && requests.count == 25)
+        } else {
+          precondition(requests.count == 1 + (RangeProtocol.png.count + 8191) / 8192)
+        }
+        precondition(requests.dropFirst(2).allSatisfy {
+          $0.value(forHTTPHeaderField: "If-Range") == #""original""#
+        })
+      }
+    }
+    for name in ["oversized.jpg", "budget.jpg", "offset.jpg", "length.jpg", "weak.jpg",
+      "changed.jpg", "missing.jpg", "truncated.jpg", "compressed.jpg"] {
+      let url = base.appendingPathComponent(name)
+      let image = try? await images.image(for: url)
+      precondition(image == nil, name)
+      precondition(RangeProtocol.queue.sync { RangeProtocol.requests[url]!.count <= 3 })
+    }
+    let url = base.appendingPathComponent("cancel.jpg")
+    let task = Task { try await images.image(for: url) }
+    let deadline = ContinuousClock.now + .seconds(2)
+    while RangeProtocol.queue.sync(execute: { (RangeProtocol.requests[url]?.count ?? 0) < 3 }) {
+      precondition(ContinuousClock.now < deadline, "Не начался второй диапазон")
+      try await Task.sleep(for: .milliseconds(1))
+    }
+    task.cancel()
+    guard case .failure = await task.result else { preconditionFailure("Запрос не отменился") }
+    precondition(RangeProtocol.stopped.wait(timeout: .now() + 2) == .success)
+    precondition(RangeProtocol.queue.sync { RangeProtocol.requests[url]!.count == 3 })
+  }
+
   static func main() async throws {
+    try await checkRanges()
     let url = ArtworkProtocol.url
     precondition(CoverAddress.url(nil) == nil)
     precondition(CoverAddress.url("https://user@example.com/cover.jpg") == nil)

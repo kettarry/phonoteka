@@ -18,6 +18,7 @@ type RuTor struct{ bookSource }
 func NewRuTor() *RuTor { return &RuTor{bookSource{newClient(4 * time.Second)}} }
 
 var (
+	rutorOrigins  = []string{"https://rutor.is", "https://rutor.info"}
 	topicPath     = regexp.MustCompile(`^/torrent/([0-9]{1,16})(?:/[a-zA-Z0-9_%+.~=-]*)?/?$`)
 	topicNumber   = regexp.MustCompile(`^[0-9]{1,16}$`)
 	bookKind      = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_])(?:аудиокниг[аи]|аудиоспектакль|радиоспектакль|audiobook)(?:$|[^\pL\pN_])`)
@@ -101,7 +102,7 @@ func rutorRows(site, markup string, observed *float64) ([]candidate, bool) {
 	return rows, true
 }
 func (a *RuTor) page(ctx context.Context, path string) ([]candidate, error) {
-	for _, site := range []string{"https://rutor.is", "https://rutor.info"} {
+	for _, site := range rutorOrigins {
 		if ctx.Err() != nil {
 			break
 		}
@@ -163,6 +164,28 @@ func rutorCard(markup, address string) (string, string) {
 		cover = leadCover("rutor", address, root)
 	}
 	return blockText(root), cover
+}
+
+// TopicCover recovers the first illustration from an older favourite's public release page.
+func (a *RuTor) TopicCover(ctx context.Context, id string) string {
+	if !topicNumber.MatchString(id) {
+		return ""
+	}
+	for _, origin := range rutorOrigins {
+		if ctx.Err() != nil {
+			break
+		}
+		page := origin + "/torrent/" + id
+		b, headers, err := read(ctx, a.client, page, 1<<20)
+		if err != nil {
+			continue
+		}
+		_, cover := rutorCard(decodePage(b, headers), page)
+		if cover != "" {
+			return cover
+		}
+	}
+	return ""
 }
 
 func rutorDuration(card string) string {

@@ -161,11 +161,52 @@ struct SearchStateTests {
     let row = try JSONDecoder().decode(Recording.self, from: Data(json.utf8))
     let topic = CoverTopic(source: "rutracker", id: "6653335")
     precondition(row.coverTopic == topic)
+    let siteJSON = json.replacingOccurrences(of: "catalog", with: "site")
+    var oldSite = try JSONDecoder().decode(Recording.self, from: Data(siteJSON.utf8))
+    precondition(oldSite.coverTopic == topic)
+    oldSite.addedAt = 123
+    precondition(oldSite.coverTopic == topic)
+    let savedLibriVox = #"{"id":"shelf","source":"librivox","title":"Дубровский","page":"https://librivox.org/dubrovsky-by-alexander-pushkin/","addedAt":123}"#
+    let savedBook = try JSONDecoder().decode(Recording.self, from: Data(savedLibriVox.utf8))
+    precondition(savedBook.coverTopic == CoverTopic(source: "librivox", id: "dubrovsky-by-alexander-pushkin"))
+    for bad in ["../other", "x/y", "x?secret", "%2Fx"] {
+      let invalid = savedLibriVox.replacingOccurrences(of: "dubrovsky-by-alexander-pushkin", with: bad)
+      let book = try JSONDecoder().decode(Recording.self, from: Data(invalid.utf8))
+      precondition(book.coverTopic == nil)
+    }
+    let indexedJSON = String(json.dropLast()) + #","coverURL":"https://i129.fastpic.org/big/old.jpg"}"#
+    let indexed = try JSONDecoder().decode(Recording.self, from: Data(indexedJSON.utf8))
+    precondition(indexed.coverTopic == topic) // A stale archive URL can be refreshed from the live post.
     let savedNNM = #"{"id":"shelf","source":"nnmclub","title":"Гарри Поттер 1–7","page":"https://nnmclub.to/forum/viewtopic.php?t=273014","addedAt":123}"#
     var oldFavorite = try JSONDecoder().decode(Recording.self, from: Data(savedNNM.utf8))
     precondition(oldFavorite.coverTopic == CoverTopic(source: "nnmclub", id: "273014"))
     oldFavorite.addedAt = nil
     precondition(oldFavorite.coverTopic == nil)
+    func ruTorRecording(_ page: String) throws -> Recording {
+      try JSONDecoder().decode(Recording.self, from: JSONSerialization.data(withJSONObject: [
+        "id": "shelf", "source": "rutor", "title": "Мастер и Маргарита", "addedAt": 123,
+        "page": page,
+      ]))
+    }
+    let ruTor = CoverTopic(source: "rutor", id: "885102")
+    for path in ["https://rutor.is/torrent/885102", "https://rutor.info/torrent/885102/",
+      "https://rutor.is/torrent/885102/master-i-margarita",
+      "https://rutor.info/torrent/885102/Мастер/"] {
+      var saved = try ruTorRecording(path)
+      precondition(saved.coverTopic == ruTor)
+      saved.addedAt = nil
+      precondition(saved.coverTopic == nil)
+    }
+    for bad in ["http://rutor.is/torrent/885102", "https://rutor.is.evil/torrent/885102",
+      "https://user@rutor.is/torrent/885102", "https://rutor.is:444/torrent/885102",
+      "https://rutor.is/torrent/885102?x", "https://rutor.is/torrent/885102#x",
+      "https://rutor.is/torrent/885102/x/y", "https://rutor.is/torrent/885102//",
+      "https://rutor.is/torrent/885102/%2e%2e", "https://rutor.is/torrent/885102/x%2Fy",
+      "https://rutor.is/torrent/885102%2Fx", "https://rutor.is/torrent/12345678901234567",
+    ] {
+      let saved = try ruTorRecording(bad)
+      precondition(saved.coverTopic == nil, bad)
+    }
     var requests: [HelperRequest] = []
     let covers = CatalogCoverRequests { requests.append($0) }
     let first = Task { await covers.resolve(topic) }
@@ -238,6 +279,21 @@ struct SearchStateTests {
     covers.disconnect()
     let interrupted = await [third.value, fourth.value]
     precondition(interrupted.allSatisfy { $0 == nil })
+    let beforeRetry = requests.count
+    covers.discard(URL(string: url)!, for: topic)
+    let refreshed = Task { await covers.resolve(topic) }
+    while requests.count == beforeRetry {
+      precondition(ContinuousClock.now < deadline)
+      await Task.yield()
+    }
+    let fresh = "https://i123.fastpic.org/big/refreshed.jpg"
+    try finish(requests.last!, with: fresh)
+    let refreshedURL = await refreshed.value
+    precondition(refreshedURL?.absoluteString == fresh)
+    covers.discard(URL(string: url)!, for: topic)
+    let stillCached = await covers.resolve(topic)
+    precondition(stillCached?.absoluteString == fresh && requests.count == beforeRetry + 1)
+
   }
 
   private static func checkProtocol() throws {

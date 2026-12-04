@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/search"
 	"github.com/kettarry/phonoteka/internal/source"
 	"github.com/kettarry/phonoteka/internal/store"
 )
@@ -252,7 +253,7 @@ func operationError(ctx context.Context, r request, file download, err error) ev
 
 func (h *helper) catalogCover(ctx context.Context, sourceID, topic string) string {
 	find := h.topicCovers[sourceID]
-	if find == nil || !attachmentNumber.MatchString(topic) {
+	if find == nil || search.ReleasePage(sourceID, topic, "") == "" {
 		return ""
 	}
 	for _, source := range h.service.Settings().Sources {
@@ -281,6 +282,8 @@ func serve(in io.Reader, out io.Writer, service *appservice.Service, fixture boo
 		// Metadata requests are public and never carry the user's session.
 		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		h.topicCovers = map[string]func(context.Context, string) string{
+			"librivox":  h.library.TopicCover,
+			"rutor":     source.NewRuTor().TopicCover,
 			"rutracker": source.NewRuTracker(client).TopicCover,
 			"kinozal":   source.NewKinozal(client).TopicCover,
 			"nnmclub":   source.NewNNMClubWithClient(client).TopicCover,

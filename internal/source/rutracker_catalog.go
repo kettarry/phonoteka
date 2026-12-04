@@ -165,6 +165,7 @@ func (a *RuTrackerCatalog) Search(ctx context.Context, kind, query string, reade
 			continue
 		}
 		item.ListingOnly = true
+		item.CoverURL = archivedRuTrackerCover(item.ID)
 		item.PageURL = "https://rutracker.org/forum/viewtopic.php?t=" + item.ID
 		if !(candidate{title: item.Title}).russian("", false) {
 			item.Details = map[string]any{"language_unverified": true}

@@ -341,6 +341,15 @@ func (a *LibriVox) Search(ctx context.Context, kind, query string, readers []str
 	}
 	return books, notes, incomplete
 }
+
+// TopicCover recovers the cover of a saved edition from its original book page.
+func (a *LibriVox) TopicCover(ctx context.Context, id string) string {
+	if page := model.LibriVoxPage(id); page != "" {
+		return a.book(ctx, page, nil).item.CoverURL
+	}
+	return ""
+}
+
 func (a *LibriVox) Download(ctx context.Context, token string) ([]byte, error) {
 	if !allowedURL(token, "archive.org") {
 		return nil, publicError("Недопустимая ссылка на торрент LibriVox.")

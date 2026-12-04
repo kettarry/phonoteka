@@ -103,14 +103,13 @@ func readerMatches(item model.Item, requested []string) ([]string, int) {
 
 var durationTag = regexp.MustCompile(`(?i)</?[a-z][^>]*>`)
 
-var librivoxSlug = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,255}$`)
 var releaseID = regexp.MustCompile(`^[0-9]{1,16}$`)
 
 // ReleasePage uses the public topic ID. A download token may refer to a
 // different attachment or carry account information.
 func ReleasePage(source, id, listedURL string) string {
-	if source == "librivox" && librivoxSlug.MatchString(id) {
-		return "https://librivox.org/" + id + "/"
+	if source == "librivox" {
+		return model.LibriVoxPage(id)
 	}
 	if !releaseID.MatchString(id) {
 		return ""
