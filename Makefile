@@ -18,3 +18,7 @@ native-test:
 	dist/native-build/cover-tests
 	xcrun swiftc -target arm64-apple-macos14.0 -module-cache-path dist/native-build/modules -D LOGIN_POLICY_TESTS cmd/tracker-login/main.swift cmd/tracker-login/LoginPolicyTests.swift -o dist/native-build/login-policy-tests
 	dist/native-build/login-policy-tests
+
+.PHONY: ci
+ci:
+	git diff --cached --check "$$(git hash-object -t tree /dev/null)"
