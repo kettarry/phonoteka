@@ -107,6 +107,9 @@ func (a *Kinozal) Search(ctx context.Context, kind, query string, readers []stri
 			if n.Type != html.ElementNode {
 				continue
 			}
+			if n.Data == "img" && hasClass(n, "p200") && c.coverURL == "" {
+				c.coverURL = coverURL("kinozal", c.card, attr(n, "src"))
+			}
 			if n.Data == "h2" && hasClass(n.Parent, "lbls") && credits == "" {
 				credits = blockText(n)
 			}

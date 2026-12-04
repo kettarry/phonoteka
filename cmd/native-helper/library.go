@@ -186,7 +186,7 @@ func (h *helper) results(ctx context.Context, id, sourceID string, result search
 		for _, it := range items {
 			digest := sha256.Sum256([]byte(sourceID + "\x00" + it.SourceItemID))
 			key := hex.EncodeToString(digest[:])
-			r := recording{ID: key, Title: it.Title, Author: it.Author, Authors: it.Authors, Readers: it.Readers, Matched: it.Matched, Duration: it.Duration, Size: it.Size, Seeds: it.Seeds, Observed: it.Observed, Origin: it.Origin, Candidate: group == 1, Page: it.PageURL}
+			r := recording{ID: key, Title: it.Title, Author: it.Author, Authors: it.Authors, Readers: it.Readers, Matched: it.Matched, Duration: it.Duration, Size: it.Size, Seeds: it.Seeds, Observed: it.Observed, Origin: it.Origin, Candidate: group == 1, Page: it.PageURL, CoverURL: it.CoverURL}
 			f := download{source: sourceID, torrent: it.Download, expires: time.Now().Add(24 * time.Hour)}
 			if sourceID == "librivox" && it.Direct != "" && group == 0 {
 				if u, err := url.Parse(it.Direct); err == nil {

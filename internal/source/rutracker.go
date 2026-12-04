@@ -138,7 +138,9 @@ func (a *RuTracker) Search(ctx context.Context, kind, query string, readers []st
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	return trackerSearch(ctx, query, readers, true, a.candidates, func(c candidate) release { return forumRelease(ctx, a.client, c, "RuTracker", "post_body") })
+	return trackerSearch(ctx, query, readers, true, a.candidates, func(c candidate) release {
+		return forumRelease(ctx, a.client, c, "rutracker", "RuTracker", "post_body")
+	})
 }
 func (a *RuTracker) Download(ctx context.Context, topic string) ([]byte, error) {
 	if !topicNumber.MatchString(topic) {

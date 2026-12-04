@@ -16,6 +16,7 @@ import (
 
 type candidate struct {
 	id, title, card, torrent, description string
+	coverURL                              string
 	attrs                                 map[string]string
 	languages, audioLanguages             []string
 	seeds, size                           *int64
@@ -227,7 +228,7 @@ func (c candidate) item(card string) model.Item {
 			readers = addUnique(readers, name)
 		}
 	}
-	return model.Item{ID: c.id, Title: c.title, Author: value("author"), Duration: value("duration"), Readers: readers, Size: c.size, Seeds: c.seeds, Observed: c.observed, Torrent: c.torrent}
+	return model.Item{ID: c.id, CoverURL: c.coverURL, Title: c.title, Author: value("author"), Duration: value("duration"), Readers: readers, Size: c.size, Seeds: c.seeds, Observed: c.observed, Torrent: c.torrent}
 }
 
 type release struct {

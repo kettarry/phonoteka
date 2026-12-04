@@ -18,6 +18,7 @@
 		9AD67E8CBFB9E66AB3BA01CA /* HelperClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04098C09D6E52C43E0187B13 /* HelperClient.swift */; };
 		B740F98A6DDB1F4814222C94 /* LibraryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C3A4D32E3611136556E9C2 /* LibraryUITests.swift */; };
 		E14E48CBB1E7C2EEAE7AFF1C /* BookDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */; };
+		D7F80152B99644FAAAD6BB45 /* CoverImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D99B3E29D947C685032ED3 /* CoverImages.swift */; };
 		E60181217BFC99BB22FA7F11 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */; };
 /* End PBXBuildFile section */
 
@@ -43,6 +44,7 @@
 		42C3A4D32E3611136556E9C2 /* LibraryUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryUITests.swift; sourceTree = "<group>"; };
 		7347E87C19E173AFD8395883 /* Фонотека.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Фонотека.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookDetails.swift; sourceTree = "<group>"; };
+		A3D99B3E29D947C685032ED3 /* CoverImages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CoverImages.swift; sourceTree = "<group>"; };
 		BEC21B8D2A3A5BD236A5936E /* Library.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		F37122F18E399107411C9711 /* SearchWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchWindow.swift; sourceTree = "<group>"; };
 		FEDD1514174A502492AB2DA7 /* Phonoteka.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Phonoteka.swift; sourceTree = "<group>"; };
@@ -79,6 +81,7 @@
 				BEC21B8D2A3A5BD236A5936E /* Library.swift */,
 				F37122F18E399107411C9711 /* SearchWindow.swift */,
 				86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */,
+				A3D99B3E29D947C685032ED3 /* CoverImages.swift */,
 				010ABE1ECC14E06D82D30EA2 /* SettingsWindow.swift */,
 				3CEA3D790F44751836C4D77F /* Info.plist */,
 			);
@@ -256,6 +259,7 @@
 				619686C17E1395F6917BF8B3 /* Library.swift in Sources */,
 				4C9A73E4E0AFB72536E3C4BD /* SearchWindow.swift in Sources */,
 				E14E48CBB1E7C2EEAE7AFF1C /* BookDetails.swift in Sources */,
+				D7F80152B99644FAAAD6BB45 /* CoverImages.swift in Sources */,
 				090830C104512E3E8DB9BB77 /* SettingsWindow.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

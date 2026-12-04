@@ -130,7 +130,7 @@ func (a *RuTor) candidates(ctx context.Context, term string, byReader bool) ([]c
 	return balanced([][]candidate{recent, older}, func(c candidate) string { return c.id }), err
 }
 
-func rutorCard(markup string) string {
+func rutorCard(markup, address string) (string, string) {
 	doc := parseHTML(markup)
 	root := doc
 	for n := range doc.Descendants() {
@@ -158,7 +158,11 @@ func rutorCard(markup string) string {
 		}
 		cutoff.Parent.RemoveChild(cutoff)
 	}
-	return blockText(root)
+	var cover string
+	if root != doc {
+		cover = leadCover("rutor", address, root)
+	}
+	return blockText(root), cover
 }
 
 func rutorDuration(card string) string {
@@ -201,7 +205,7 @@ func (a *RuTor) Search(ctx context.Context, kind, query string, readers []string
 		b, h, e := read(ctx, a.client, c.card, 1<<20)
 		card := ""
 		if e == nil {
-			card = rutorCard(decodePage(b, h))
+			card, c.coverURL = rutorCard(decodePage(b, h), c.card)
 		}
 		r := release{cardFailed: strings.TrimSpace(card) == ""}
 		if !rutorBook(c.title, card) {

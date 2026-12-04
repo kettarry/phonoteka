@@ -152,7 +152,7 @@ func TestNativeRecordingKeepsSourceIdentityObservationAndOrigin(t *testing.T) {
 	defer db.Close()
 	l := New(db)
 	observed := float64(145000)
-	item := model.Item{ID: "detstvo-by-tolstoy", Title: "Детство", Observed: &observed, Details: map[string]any{"origin": "catalog"}}
+	item := model.Item{CoverURL: "https://archive.org/download/detstvo/art.jpg", ID: "detstvo-by-tolstoy", Title: "Детство", Observed: &observed, Details: map[string]any{"origin": "catalog"}}
 	adapter := sample{items: []model.Item{item}}
 	check := func(want string) {
 		t.Helper()
@@ -161,6 +161,9 @@ func TestNativeRecordingKeepsSourceIdentityObservationAndOrigin(t *testing.T) {
 			t.Fatal(err, result)
 		}
 		rec := result.Items[0]
+		if rec.CoverURL != item.CoverURL {
+			t.Fatal(rec.CoverURL)
+		}
 		if rec.Origin != want || rec.Observed == nil || *rec.Observed != observed || rec.SourceItemID != item.ID || rec.PageURL != "https://librivox.org/detstvo-by-tolstoy/" {
 			t.Fatalf("%+v", rec)
 		}

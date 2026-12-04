@@ -12,11 +12,42 @@ struct LibraryAccent: ShapeStyle {
   }
 }
 
+private final class LoadedCover: ObservableObject {
+  @Published var artwork: (url: URL, image: CGImage)?
+}
+
 private struct BookCover: View {
   let title: String
+  let url: URL?
+  var width: CGFloat = 37
+  var height: CGFloat = 47
+  @StateObject private var loaded = LoadedCover()
   @Environment(\.colorScheme) var scheme
   @Environment(\.colorSchemeContrast) var contrast
   var body: some View {
+    Group {
+      if let artwork = loaded.artwork, artwork.url == url {
+        Image(decorative: artwork.image, scale: 1)
+          .resizable().aspectRatio(contentMode: .fit)
+          .clipShape(RoundedRectangle(cornerRadius: 3))
+      } else {
+        placeholder
+      }
+    }
+    .frame(width: width, height: height)
+    .accessibilityHidden(true)
+    .task(id: url) {
+      guard let url else {
+        loaded.artwork = nil
+        return
+      }
+      let image = try? await CoverImages.shared.image(for: url)
+      guard !Task.isCancelled else { return }
+      loaded.artwork = image.map { (url, $0) }
+    }
+  }
+
+  private var placeholder: some View {
     let palette = title.lowercased().utf8.reduce(0) { ($0 + Int($1)) % 3 }
     let light = [
       Color(red: 0.91, green: 0.86, blue: 0.74), Color(red: 0.80, green: 0.87, blue: 0.78),
@@ -27,17 +58,16 @@ private struct BookCover: View {
       Color(red: 0.38, green: 0.26, blue: 0.21),
     ]
     let textColor: Color = scheme == .dark ? .white : Color(white: 0.18)
-    RoundedRectangle(cornerRadius: 3)
+    return RoundedRectangle(cornerRadius: 3)
       .fill((scheme == .dark ? dark : light)[palette])
-      .frame(width: 37, height: 47)
+      .frame(width: width, height: height)
       .overlay(alignment: .leading) {
         Rectangle().fill(textColor.opacity(contrast == .increased ? 0.8 : 0.36)).frame(width: 4)
       }
       .overlay {
-        Text(String(title.prefix(1))).font(.system(.title2, design: .serif)).foregroundStyle(
-          textColor)
+        Text(String(title.prefix(1)))
+          .font(.system(size: width * 0.58, design: .serif)).foregroundStyle(textColor)
       }
-      .accessibilityHidden(true)
   }
 }
 
@@ -46,7 +76,7 @@ struct BookRow: View {
   let sourceName: String
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
-      BookCover(title: book.title)
+      BookCover(title: book.title, url: CoverAddress.url(book.coverURL))
       VStack(alignment: .leading, spacing: 4) {
         Text(book.title).font(.headline).lineLimit(3)
         let credits = [book.readers?.joined(separator: ", "), book.duration].compactMap { $0 }
@@ -72,11 +102,20 @@ struct BookDetails: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
-        Text(library.sourceName(book.source)).font(.subheadline).foregroundStyle(.secondary)
-        Text(book.title).font(.system(.largeTitle, design: .serif)).textSelection(.enabled)
-          .accessibilityAddTraits(.isHeader)
-        if let author = book.author, !author.isEmpty {
-          Text(author).font(.title3).textSelection(.enabled)
+        if let url = CoverAddress.url(book.coverURL) {
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+              heading.frame(
+                minWidth: 168, idealWidth: 168, maxWidth: .infinity, alignment: .leading)
+              detailCover(url)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+              detailCover(url)
+              heading
+            }
+          }
+        } else {
+          heading
         }
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
           if let readers = book.readers, !readers.isEmpty {
@@ -177,6 +216,21 @@ struct BookDetails: View {
     .task(id: library.ready ? book.id : nil) {
       if library.ready, book.requiresLogin == true, library.sessions[book.source] == nil {
         library.session(book.source, "status")
+      }
+    }
+  }
+
+  private func detailCover(_ url: URL) -> some View {
+    BookCover(title: book.title, url: url, width: 90, height: 100)
+  }
+
+  private var heading: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(library.sourceName(book.source)).font(.subheadline).foregroundStyle(.secondary)
+      Text(book.title).font(.system(.largeTitle, design: .serif)).textSelection(.enabled)
+        .accessibilityAddTraits(.isHeader)
+      if let author = book.author, !author.isEmpty {
+        Text(author).font(.title3).textSelection(.enabled)
       }
     }
   }

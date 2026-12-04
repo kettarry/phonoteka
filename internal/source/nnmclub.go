@@ -255,7 +255,7 @@ func (a *NNMClub) Search(ctx context.Context, kind, query string, readers []stri
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	return trackerSearch(ctx, query, readers, true, a.candidates, func(c candidate) release {
-		return forumRelease(ctx, a.client, c, "NNM-Club", "postbody")
+		return forumRelease(ctx, a.client, c, "nnmclub", "NNM-Club", "postbody")
 	})
 }
 

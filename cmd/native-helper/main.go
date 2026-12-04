@@ -52,6 +52,7 @@ type recording struct {
 	Duration        string   `json:"duration,omitempty"`
 	Filename        string   `json:"filename,omitempty"`
 	TorrentFilename string   `json:"torrentFilename,omitempty"`
+	CoverURL        string   `json:"coverURL,omitempty"`
 	Page            string   `json:"page,omitempty"`
 	Size            *int64   `json:"size,omitempty"`
 	Seeds           *int64   `json:"seeds,omitempty"`

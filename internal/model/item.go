@@ -17,6 +17,7 @@ type Item struct {
 	Duration      string              `json:"duration,omitempty"`
 	Seeds         *int64              `json:"seeds,omitempty"`
 	Observed      *float64            `json:"observed,omitempty"`
+	CoverURL      string              `json:"cover_url,omitempty"`
 	PageURL       string              `json:"page_url,omitempty"`
 	HasTorrent    bool                `json:"has_torrent,omitempty"`
 	Torrent       string              `json:"-"` // May contain credentials. Never write to the index.

@@ -9,7 +9,7 @@ import (
 )
 
 const ruList = `<table id="tor-tbl"><tbody><tr><td>1</td><td>+</td><td class="f-name-col"><div class="f-name"><a href="viewforum.php?f=402">Аудиокниги</a></div></td><td class="t-title-col"><div class="t-title"><a class="tLink" href="viewtopic.php?t=341">Одна книга</a></div></td><td class="u-name-col">Имя загрузившего</td><td class="tor-size" data-ts_text="1920"><a class="tr-dl" href="dl.php?t=341">Скачать</a></td><td><b>0</b></td><td>5</td></tr></tbody></table>`
-const ruPost = `<div class="post_body">Автор: Лев Толстой<br>Исполнитель: Пётр Иванов, Иван Петров<br>Язык: английский<br>Язык озвучки: русский<br>Продолжительность: 03:12:26</div><div class="post_body">Язык озвучки: английский</div>`
+const ruPost = `<div class="post_body"><var class="postImg postImgAligned img-right" title="//i74.fastpic.ru/big/2015/cover.jpg"></var>Автор: Лев Толстой<br>Исполнитель: Пётр Иванов, Иван Петров<br>Язык: английский<br>Язык озвучки: русский<br>Продолжительность: 03:12:26</div><div class="post_body">Язык озвучки: английский</div>`
 
 func TestRuTrackerSearchDownload(t *testing.T) {
 	c := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -42,6 +42,9 @@ func TestRuTrackerSearchDownload(t *testing.T) {
 		t.Fatalf("%+v %v %v", rows, notes, e)
 	}
 	it := rows[0]
+	if it.CoverURL != "https://i74.fastpic.ru/big/2015/cover.jpg" {
+		t.Fatal(it.CoverURL)
+	}
 	if it.ID != "341" || it.Author != "Лев Толстой" || !slices.Equal(it.Readers, []string{"Пётр Иванов", "Иван Петров"}) || it.Size == nil || *it.Size != 1920 || it.Seeds == nil || *it.Seeds != 0 || it.Duration != "03:12:26" {
 		t.Fatalf("%+v", it)
 	}

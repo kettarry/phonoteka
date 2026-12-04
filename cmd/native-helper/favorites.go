@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kettarry/phonoteka/internal/model"
 	"github.com/kettarry/phonoteka/internal/search"
 	"github.com/kettarry/phonoteka/internal/store"
 )
@@ -160,6 +161,7 @@ func decodeFavorite(row interface{ Scan(...any) error }) (favorite, error) {
 	if err != nil || len(body) > maxFavoriteBody || json.Unmarshal(body, &saved) != nil || saved.Book.ID == "" || saved.Book.Title == "" {
 		return favorite{}, errFavorites
 	}
+	saved.Book.CoverURL = model.PublicCoverURL(saved.Book.Source, saved.Book.CoverURL)
 	saved.Book.AddedAt = float64(milliseconds) / 1000
 	return saved, nil
 }
