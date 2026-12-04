@@ -107,6 +107,15 @@ struct BookDetails: View {
           info("Сведения", book.provenance)
           if book.candidate == true { info("Язык", "Русский язык не подтверждён") }
         }.padding(.vertical, 8)
+        let onShelf = library.onShelf(book.id)
+        Button(
+          onShelf ? "Убрать из избранного" : "Добавить в избранное",
+          systemImage: onShelf ? "bookmark.fill" : "bookmark"
+        ) {
+          library.toggleShelf(book)
+        }
+        .disabled(!library.ready || !library.shelfLoaded || library.shelfBusy)
+        .accessibilityIdentifier("shelf-toggle")
         let account = library.sessions[book.source]
         let rejected = library.rejectedSaveID == book.id
         if let name = book.filename, book.candidate != true {
@@ -165,8 +174,8 @@ struct BookDetails: View {
       }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
     }
     .background(Color(nsColor: .textBackgroundColor))
-    .task(id: book.id) {
-      if book.requiresLogin == true, library.sessions[book.source] == nil {
+    .task(id: library.ready ? book.id : nil) {
+      if library.ready, book.requiresLogin == true, library.sessions[book.source] == nil {
         library.session(book.source, "status")
       }
     }

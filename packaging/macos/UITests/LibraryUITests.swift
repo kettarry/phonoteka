@@ -3,6 +3,42 @@ import XCTest
 
 final class LibraryUITests: XCTestCase {
   @MainActor
+  func testFavoriteSurvivesRelaunchAndCanBeRemoved() throws {
+    let profile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = XCUIApplication()
+    app.launchArguments = ["--fixture", "--profile", profile.path]
+    defer {
+      app.terminate()
+      try? FileManager.default.removeItem(at: profile)
+    }
+
+    app.launch()
+    let query = app.textFields["search-query"]
+    XCTAssertTrue(query.waitForExistence(timeout: 10))
+    query.click()
+    query.typeText("Отрочество")
+    app.buttons["search-submit"].click()
+    let favorite = app.buttons["shelf-toggle"]
+    XCTAssertTrue(favorite.waitForExistence(timeout: 10))
+    favorite.click()
+    let removedLabel = NSPredicate(format: "label == %@", "Убрать из избранного")
+    let added = XCTNSPredicateExpectation(predicate: removedLabel, object: favorite)
+    XCTAssertEqual(XCTWaiter.wait(for: [added], timeout: 5), .completed)
+    app.terminate()
+    app.launch()
+    let favoritesSection = app.radioButtons["Избранное"]
+    XCTAssertTrue(favoritesSection.waitForExistence(timeout: 10))
+    favoritesSection.click()
+    XCTAssertTrue(app.staticTexts["Отрочество"].firstMatch.waitForExistence(timeout: 10))
+    for label in ["По чтецу", "По автору", "По дате добавления"] {
+      app.radioButtons[label].click()
+      XCTAssertTrue(favorite.exists)
+    }
+    favorite.click()
+    XCTAssertTrue(app.staticTexts["В избранном пока нет книг"].waitForExistence(timeout: 10))
+  }
+
+  @MainActor
   func testReaderSearchAndSave() throws {
     let app = XCUIApplication()
     app.launchArguments = ["--fixture"]

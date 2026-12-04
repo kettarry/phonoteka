@@ -199,7 +199,6 @@ func (a *LibriVox) book(ctx context.Context, address string, requested []string)
 	}
 	root := parseHTML(string(data))
 	var item model.Item
-	var authors []string
 	russian, recognized := false, false
 	for _, p := range elements(root, "p") {
 		if hasClass(p, "book-page-genre") {
@@ -208,7 +207,9 @@ func (a *LibriVox) book(ctx context.Context, address string, requested []string)
 		}
 		if hasClass(p, "book-page-author") {
 			for _, anchor := range elements(p, "a") {
-				authors = append(authors, authorDates.ReplaceAllString(nodeText(anchor), ""))
+				if name := strings.TrimSpace(authorDates.ReplaceAllString(nodeText(anchor), "")); name != "" {
+					item.Authors = addUnique(item.Authors, name)
+				}
 			}
 		}
 	}
@@ -240,7 +241,7 @@ func (a *LibriVox) book(ctx context.Context, address string, requested []string)
 	}
 	u, _ := url.Parse(address)
 	item.ID = strings.Trim(u.Path, "/")
-	item.Author = strings.Join(authors, ", ")
+	item.Author = strings.Join(item.Authors, ", ")
 	item.ReaderAliases = map[string][]string{}
 	for _, n := range append(elements(root, "td"), fields["read by"]) {
 		for _, anchor := range elements(n, "a") {

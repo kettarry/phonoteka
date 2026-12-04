@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		090830C104512E3E8DB9BB77 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010ABE1ECC14E06D82D30EA2 /* SettingsWindow.swift */; };
 		149765282091319570662013 /* SearchState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21316933BE25325DC86C8795 /* SearchState.swift */; };
+		586B04EE9D13482D87E4A0B0 /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F708343D9FC44FCFAA3918FA /* FavoritesView.swift */; };
+		5050BE9D9657434F86A48573 /* Favorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53A4C023D6EF45B6838E71D4 /* Favorites.swift */; };
 		49709220248FD2559BEA12B8 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */; };
 		4C9A73E4E0AFB72536E3C4BD /* SearchWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37122F18E399107411C9711 /* SearchWindow.swift */; };
 		6068A30349D819965716364A /* Phonoteka.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEDD1514174A502492AB2DA7 /* Phonoteka.swift */; };
@@ -35,6 +37,8 @@
 		14904E61E2F19B227698DFEE /* LibraryUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LibraryUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		15B73B9F9CC0AAA933C59E7D /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 		21316933BE25325DC86C8795 /* SearchState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchState.swift; sourceTree = "<group>"; };
+		F708343D9FC44FCFAA3918FA /* FavoritesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
+		53A4C023D6EF45B6838E71D4 /* Favorites.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Favorites.swift; sourceTree = "<group>"; };
 		3CEA3D790F44751836C4D77F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		42C3A4D32E3611136556E9C2 /* LibraryUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryUITests.swift; sourceTree = "<group>"; };
 		7347E87C19E173AFD8395883 /* Фонотека.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Фонотека.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -70,6 +74,8 @@
 				FEDD1514174A502492AB2DA7 /* Phonoteka.swift */,
 				04098C09D6E52C43E0187B13 /* HelperClient.swift */,
 				21316933BE25325DC86C8795 /* SearchState.swift */,
+				F708343D9FC44FCFAA3918FA /* FavoritesView.swift */,
+				53A4C023D6EF45B6838E71D4 /* Favorites.swift */,
 				BEC21B8D2A3A5BD236A5936E /* Library.swift */,
 				F37122F18E399107411C9711 /* SearchWindow.swift */,
 				86C8B0EEDFA7E27BB04830E2 /* BookDetails.swift */,
@@ -245,6 +251,8 @@
 				6068A30349D819965716364A /* Phonoteka.swift in Sources */,
 				9AD67E8CBFB9E66AB3BA01CA /* HelperClient.swift in Sources */,
 				149765282091319570662013 /* SearchState.swift in Sources */,
+				586B04EE9D13482D87E4A0B0 /* FavoritesView.swift in Sources */,
+				5050BE9D9657434F86A48573 /* Favorites.swift in Sources */,
 				619686C17E1395F6917BF8B3 /* Library.swift in Sources */,
 				4C9A73E4E0AFB72536E3C4BD /* SearchWindow.swift in Sources */,
 				E14E48CBB1E7C2EEAE7AFF1C /* BookDetails.swift in Sources */,

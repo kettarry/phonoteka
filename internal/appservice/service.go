@@ -127,6 +127,12 @@ func (s *Service) CatalogTorrent(ctx context.Context, id, topic string) ([]byte,
 	if !saved {
 		return nil, source.LoginRequired("Для получения .torrent войдите в аккаунт источника.")
 	}
+	return s.RecordingTorrent(ctx, id, topic, "", topic)
+}
+
+// RecordingTorrent downloads using a public reference or restores the current
+// attachment for the saved recording ID with the source's active session.
+func (s *Service) RecordingTorrent(ctx context.Context, id, releaseID, title, token string) ([]byte, error) {
 	a, err := s.adapter(ctx, id)
 	if err != nil {
 		return nil, errors.New(search.PublicMessage(err, "Не удалось открыть сессию источника."))
@@ -134,8 +140,8 @@ func (s *Service) CatalogTorrent(ctx context.Context, id, topic string) ([]byte,
 	if a == nil {
 		return nil, search.ErrRefresh
 	}
-	b, err := a.Download(ctx, topic)
-	_, b, err = checkedTorrent("", b, err)
+	_, b, err := search.DownloadRecording(ctx, a, "audiobook", releaseID, title, token)
+	_, b, err = checkedTorrent(title, b, err)
 	return b, err
 }
 

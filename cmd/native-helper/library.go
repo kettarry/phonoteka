@@ -25,8 +25,10 @@ import (
 )
 
 type download struct {
-	source, address, ext, torrent, topic string
-	expires                              time.Time
+	source, address, ext, torrent, topic, publicToken, lookupID, title string
+	favorite                                                           *favorite
+	snapshotSize                                                       int
+	expires                                                            time.Time
 }
 
 func filename(title, ext string) string {
@@ -184,7 +186,7 @@ func (h *helper) results(ctx context.Context, id, sourceID string, result search
 		for _, it := range items {
 			digest := sha256.Sum256([]byte(sourceID + "\x00" + it.SourceItemID))
 			key := hex.EncodeToString(digest[:])
-			r := recording{ID: key, Title: it.Title, Author: it.Author, Readers: it.Readers, Matched: it.Matched, Duration: it.Duration, Size: it.Size, Seeds: it.Seeds, Observed: it.Observed, Origin: it.Origin, Candidate: group == 1, Page: it.PageURL}
+			r := recording{ID: key, Title: it.Title, Author: it.Author, Authors: it.Authors, Readers: it.Readers, Matched: it.Matched, Duration: it.Duration, Size: it.Size, Seeds: it.Seeds, Observed: it.Observed, Origin: it.Origin, Candidate: group == 1, Page: it.PageURL}
 			f := download{source: sourceID, torrent: it.Download, expires: time.Now().Add(24 * time.Hour)}
 			if sourceID == "librivox" && it.Direct != "" && group == 0 {
 				if u, err := url.Parse(it.Direct); err == nil {
@@ -210,14 +212,14 @@ func (h *helper) results(ctx context.Context, id, sourceID string, result search
 					r.TorrentFilename = filename(it.Title, ".torrent")
 				}
 			}
-			if r.Filename != "" {
-				pending[key] = f
-			}
 			encoded, err := json.Marshal(r)
 			frameSize += len(encoded) + 1
 			if err != nil || frameSize > maxFrame {
 				return frameError
 			}
+			fav := newFavorite(sourceID, it, r)
+			f.favorite, f.snapshotSize = &fav, len(encoded)+len(fav.Audio)+len(fav.Torrent)
+			pending[key] = f
 			rows = append(rows, r)
 		}
 	}
@@ -245,19 +247,25 @@ func retainActions(current, previous map[string]download, now time.Time) {
 			keys = append(keys, key)
 		}
 	}
-	if len(keys) > maxPrevious {
-		slices.SortFunc(keys, func(a, b string) int {
-			return cmp.Or(previous[b].expires.Compare(previous[a].expires), strings.Compare(a, b))
-		})
-		keys = keys[:maxPrevious]
-	}
+	slices.SortFunc(keys, func(a, b string) int {
+		return cmp.Or(previous[b].expires.Compare(previous[a].expires), strings.Compare(a, b))
+	})
+	keys = keys[:min(len(keys), maxPrevious)]
+	// Keep older download handles even when their full display metadata would
+	// exceed the size of one complete results frame.
+	snapshotBudget := 2 << 20
 	for _, key := range keys {
-		current[key] = previous[key]
+		old := previous[key]
+		if old.snapshotSize > snapshotBudget {
+			old.favorite, old.snapshotSize = nil, 0
+		}
+		snapshotBudget -= old.snapshotSize
+		current[key] = old
 	}
 }
 
 func (h *helper) save(ctx context.Context, r request, file download) error {
-	if time.Now().After(file.expires) {
+	if !file.expires.IsZero() && time.Now().After(file.expires) {
 		return search.ErrRefresh
 	}
 	if !slices.ContainsFunc(h.service.Settings().Sources, func(s store.Source) bool { return s.ID == file.source && s.Enabled }) {
@@ -273,7 +281,7 @@ func (h *helper) save(ctx context.Context, r request, file download) error {
 		}
 		fallthrough
 	case "torrent":
-		if file.torrent == "" && file.topic == "" {
+		if file.torrent == "" && file.topic == "" && file.publicToken == "" && file.lookupID == "" {
 			return search.ErrRefresh
 		}
 		file.address = ""
@@ -329,6 +337,8 @@ func (h *helper) copyFile(ctx context.Context, f download, dst *os.File) error {
 	var err error
 	if f.topic != "" {
 		data, err = h.service.CatalogTorrent(ctx, f.source, f.topic)
+	} else if f.publicToken != "" || f.lookupID != "" {
+		data, err = h.service.RecordingTorrent(ctx, f.source, f.lookupID, f.title, f.publicToken)
 	} else {
 		_, data, err = h.service.Torrent(ctx, f.torrent)
 	}

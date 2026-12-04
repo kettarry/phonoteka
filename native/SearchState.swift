@@ -4,6 +4,7 @@ struct Recording: Decodable, Identifiable {
   let id: String
   let title: String
   let author: String?
+  let authors: [String]?
   let readers: [String]?
   let matched: [String]?
   let duration: String?
@@ -16,10 +17,17 @@ struct Recording: Decodable, Identifiable {
   let page: String?
   let filename: String?
   let torrentFilename: String?
-  var source = ""
+  var addedAt: Double?
+  private var sourceID: String?
+  var source: String {
+    get { sourceID ?? "" }
+    set { sourceID = newValue }
+  }
   enum CodingKeys: String, CodingKey {
-    case id, title, author, readers, matched, duration, size, seeds, observed, origin, candidate,
-      page, filename, torrentFilename, requiresLogin
+    case id, title, author, authors, readers, matched, duration, size, seeds, observed, origin,
+      candidate,
+      page, filename, torrentFilename, requiresLogin, addedAt
+    case sourceID = "source"
   }
 
   var browserPage: URL? {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"gitlab.com/kettary/media-search/internal/model"
 	"gitlab.com/kettary/media-search/internal/store"
+	"slices"
 	"testing"
 	"time"
 )
@@ -73,7 +74,7 @@ func TestTitleSearchCacheAndDownloadAfterPartialResponse(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := t.Context()
-	old := model.Item{ID: "old", Title: "Книга старая", Torrent: "old-token"}
+	old := model.Item{ID: "old", Title: "Книга старая", Authors: []string{"Doe, Jane", "Leo Tolstoy"}, Torrent: "old-token"}
 	initial := New(db)
 	if _, err := initial.Find(ctx, "test", sample{items: []model.Item{old}}, "audiobook", "Книга", nil, "any"); err != nil {
 		t.Fatal(err)
@@ -81,7 +82,7 @@ func TestTitleSearchCacheAndDownloadAfterPartialResponse(t *testing.T) {
 	lib := New(db)
 	partial := sample{items: []model.Item{{ID: "new", Title: "Книга новая"}}, err: errors.New("upstream incomplete")}
 	result, err := lib.Find(ctx, "test", partial, "audiobook", "Книга", nil, "any")
-	if err != nil || !result.Failed || len(result.Items) != 2 || result.Items[0].Cached || !result.Items[1].Cached || result.Items[1].Title != old.Title {
+	if err != nil || !result.Failed || len(result.Items) != 2 || result.Items[0].Cached || !result.Items[1].Cached || result.Items[1].Title != old.Title || !slices.Equal(result.Items[1].Authors, old.Authors) {
 		t.Fatalf("partial result %+v %v", result, err)
 	}
 	partial.items = []model.Item{old}

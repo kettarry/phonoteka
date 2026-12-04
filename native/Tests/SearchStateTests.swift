@@ -7,6 +7,7 @@ struct SearchStateTests {
     func event(_ json: String) throws -> HelperEvent {
       try decoder.decode(HelperEvent.self, from: Data(json.utf8))
     }
+    try checkFavorites()
     let destination = URL(fileURLWithPath: "/tmp/Книга.torrent")
     var recovery = DownloadRecovery(
       source: "rutracker", item: "book", torrent: true, destination: destination)
@@ -117,6 +118,40 @@ struct SearchStateTests {
     precondition(single.mode == "all")
     try checkProtocol()
     print("Проверены частичная выдача, выбор, отмена, запоздалый ответ и ошибка.")
+  }
+
+  private static func checkFavorites() throws {
+    let json = """
+      [
+        {"id":"a","source":"rutor","title":"Запись","readers":["Анна","АННА","Иван"],"author":"Бунин, Толстой","authors":["Бунин","Толстой"," ТОЛСТОЙ "],"addedAt":86400},
+        {"id":"b","source":"nnmclub","title":"Запись","readers":["Иван"],"author":"толстой","addedAt":86399},
+        {"id":"c","source":"rutracker","title":"Без сведений","readers":[" "],"addedAt":7200}
+      ]
+      """
+    let rows = try JSONDecoder().decode([Recording].self, from: Data(json.utf8))
+    let entries = rows.compactMap(ShelfEntry.init)
+    precondition(entries.count == 3 && entries[0].book.source == "rutor")
+    precondition(
+      ShelfGrouping.reader.groups(entries).map { $0.entries.map(\.id) } == [
+        ["a"], ["a", "b"], ["c"],
+      ])
+    precondition(
+      ShelfGrouping.author.groups(entries).map(\.title) == ["Бунин", "Толстой", "Автор не указан"])
+    precondition(
+      ShelfGrouping.author.groups(entries).map { $0.entries.map(\.id) } == [
+        ["a"], ["a", "b"], ["c"],
+      ])
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0)!
+    precondition(
+      ShelfGrouping.date.groups(entries, calendar: utc).map { $0.entries.map(\.id) } == [
+        ["a"], ["b", "c"],
+      ])
+    utc.timeZone = TimeZone(secondsFromGMT: 3600)!
+    precondition(
+      ShelfGrouping.date.groups(entries, calendar: utc).map { $0.entries.map(\.id) } == [
+        ["a", "b"], ["c"],
+      ])
   }
 
   private static func checkProtocol() throws {
