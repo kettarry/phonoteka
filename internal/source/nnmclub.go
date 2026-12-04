@@ -126,7 +126,7 @@ func nnmFormValues(doc *html.Node) (url.Values, error) {
 		}
 	}
 	if loginForm(doc) {
-		return nil, publicError("Для поиска требуется вход в NNM-Club.")
+		return nil, LoginRequired("Для поиска требуется вход в NNM-Club.")
 	}
 	return nil, publicError("Форма поиска NNM-Club изменилась.")
 }
@@ -183,7 +183,7 @@ func nnmResults(doc *html.Node, h http.Header) ([]candidate, error) {
 		}
 	}
 	if loginForm(doc) {
-		return nil, publicError("NNM-Club запросил вход.")
+		return nil, LoginRequired("NNM-Club запросил вход.")
 	}
 	return nil, publicError("Не удалось распознать выдачу NNM-Club.")
 }
@@ -293,7 +293,7 @@ func (a *NNMClub) Download(ctx context.Context, attachment string) ([]byte, erro
 	// Start a new request without the forum's transport, cookies, or Referer.
 	data, location, err = readNNMFile(ctx, a.bulk, location.String())
 	if location != nil && location.Scheme == "https" && location.User == nil && (location.Host == "nnmclub.to" || location.Host == "bulk.nnmclub.to") && (location.EscapedPath() == "/forum/login.php" || location.EscapedPath() == "/login.php") {
-		return nil, publicError("Для получения файла требуется вход в NNM-Club.")
+		return nil, LoginRequired("Для получения файла требуется вход в NNM-Club.")
 	}
 	return data, err
 }

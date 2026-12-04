@@ -7,28 +7,14 @@ import (
 	"net/http"
 	"os/exec"
 
-	"gitlab.com/kettary/media-search/internal/search"
-	"gitlab.com/kettary/media-search/internal/store"
+	"gitlab.com/kettary/media-search/internal/appservice"
 )
-
-var loginPages = map[string]string{
-	"rutracker":     "https://rutracker.org/forum/login.php",
-	"kinozal":       "https://kinozal.me/login.php",
-	store.DirectNNM: "https://nnmclub.to/forum/login.php",
-}
 
 func (h *Handler) browser(w http.ResponseWriter, r *http.Request, raw []byte) {
 	var req struct{ Action, Source, ID, Page string }
 	var page string
 	if json.Unmarshal(raw, &req) == nil {
-		switch req.Action {
-		case "login":
-			if req.ID == "" {
-				page = loginPages[req.Source]
-			}
-		case "release":
-			page = search.ReleasePage(req.Source, req.ID, req.Page)
-		}
+		page = appservice.PageURL(req.Action, req.Source, req.ID, req.Page)
 	}
 	if page == "" {
 		problem(w, 400, "Проверьте источник и раздачу.")

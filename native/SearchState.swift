@@ -5,11 +5,103 @@ struct Recording: Decodable, Identifiable {
   let title: String
   let author: String?
   let readers: [String]?
+  let matched: [String]?
   let duration: String?
+  let size: Int64?
+  let seeds: Int64?
+  let observed: Double?
+  let origin: String?
+  let candidate: Bool?
+  let requiresLogin: Bool?
+  let page: String?
   let filename: String?
+  let torrentFilename: String?
   var source = ""
+  enum CodingKeys: String, CodingKey {
+    case id, title, author, readers, matched, duration, size, seeds, observed, origin, candidate,
+      page, filename, torrentFilename, requiresLogin
+  }
 
-  enum CodingKeys: String, CodingKey { case id, title, author, readers, duration, filename }
+  var browserPage: URL? {
+    guard let page, let parts = URLComponents(string: page), parts.scheme == "https",
+      parts.user == nil, parts.password == nil, parts.port == nil || parts.port == 443
+    else { return nil }
+    guard let tracker = BrowserTracker(rawValue: source) else { return parts.url }
+    let field = tracker == .kinozal ? "id" : "t"
+    guard parts.host == tracker.searchPage.host,
+      parts.path == (tracker == .kinozal ? "/details.php" : "/forum/viewtopic.php"),
+      let query = parts.queryItems, query.count == 1, query[0].name == field,
+      let number = query[0].value, !number.isEmpty,
+      number.utf8.allSatisfy({ (48...57).contains($0) })
+    else { return nil }
+    return parts.url
+  }
+
+  var provenance: String {
+    switch origin {
+    case "catalog": "Из каталога"
+    case "index": "Из локального индекса"
+    default: "С сайта"
+    }
+  }
+
+  func seedSummary(at now: Date) -> String {
+    guard let seeds else { return "Нет данных" }
+    guard let observed, observed.isFinite, observed >= 0, observed <= now.timeIntervalSince1970
+    else {
+      return "\(seeds) · давность неизвестна"
+    }
+    let minutes = Int((now.timeIntervalSince1970 - observed) / 60)
+    let age =
+      minutes < 1
+      ? "только что"
+      : minutes < 60
+        ? "\(minutes) мин назад"
+        : minutes < 1440 ? "\(minutes / 60) ч назад" : "\(minutes / 1440) дн. назад"
+    return "\(seeds) · \(age)" + (minutes >= 30 ? " · устарело" : "")
+  }
+}
+
+struct DownloadRecovery {
+  let source: String
+  let item: String
+  let torrent: Bool
+  let destination: URL
+  private(set) var needsLogin = true
+
+  mutating func confirmLogin(source: String) {
+    if source == self.source { needsLogin = false }
+  }
+
+  func previousPath(item: String, torrent: Bool) -> URL? {
+    self.item == item && self.torrent == torrent ? destination : nil
+  }
+}
+
+enum BrowserTracker: String {
+  case rutracker, kinozal, nnmclub
+
+  var searchPage: URL {
+    switch self {
+    case .rutracker: URL(string: "https://rutracker.org/forum/tracker.php")!
+    case .kinozal: URL(string: "https://kinozal.me/browse.php")!
+    case .nnmclub: URL(string: "https://nnmclub.to/forum/tracker.php")!
+    }
+  }
+}
+
+struct SourceOption: Decodable, Identifiable, Equatable {
+  let id: String
+  let name: String
+  var enabled: Bool
+  let account: Bool
+  let loginPage: String?
+}
+
+struct SourceSwitch: Encodable {
+  let id: String
+  let name: String
+  let enabled: Bool
 }
 
 struct HelperEvent: Decodable {
@@ -18,7 +110,15 @@ struct HelperEvent: Decodable {
   let type: String
   let source: String?
   let items: [Recording]?
+  let code: String?
+  let external: Bool?
   let message: String?
+  let notes: [String]?
+  let failed: Bool?
+  let sources: [SourceOption]?
+  let saved: Bool?
+  let bytes: Int64?
+  let total: Int64?
 }
 
 struct HelperRequest: Encodable {
@@ -26,44 +126,134 @@ struct HelperRequest: Encodable {
   let id: String
   let op: String
   var query: String?
+  var readers: [String]?
+  var mode: String?
+  var source: String?
   var item: String?
   var path: String?
+  var action: String?
+  var kind: String?
+  var sources: [SourceSwitch]?
+}
+
+enum SearchField { case query, reader }
+struct SearchInputError: Error {
+  let field: SearchField
+  let message: String
+}
+struct SearchTerms: Equatable {
+  let query: String
+  let readers: [String]
+  let mode: String
+}
+struct SearchDraft {
+  var query = ""
+  var pendingReader = ""
+  var readers: [String] = []
+  var mode = "all"
+
+  mutating func addReader() throws {
+    let reader = pendingReader.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !reader.isEmpty else { return }
+    guard reader.unicodeScalars.count <= 96 else {
+      throw SearchInputError(field: .reader, message: "Сократите имя чтеца до 96 символов.")
+    }
+    if !readers.contains(where: { $0.caseInsensitiveCompare(reader) == .orderedSame }) {
+      guard readers.count < 12 else {
+        throw SearchInputError(
+          field: .reader, message: "Можно добавить до 12 чтецов. Удалите одно имя.")
+      }
+      readers.append(reader)
+    }
+    pendingReader = ""
+  }
+
+  mutating func submitted() throws -> SearchTerms {
+    let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard text.unicodeScalars.count <= 256 else {
+      throw SearchInputError(field: .query, message: "Сократите запрос до 256 символов.")
+    }
+    try addReader()
+    guard !text.isEmpty || !readers.isEmpty else {
+      throw SearchInputError(field: .query, message: "Введите название, автора или имя чтеца.")
+    }
+    return SearchTerms(query: text, readers: readers, mode: readers.count > 1 ? mode : "all")
+  }
+}
+
+struct SourceResponse {
+  enum Phase { case waiting, running, complete, failed, stopped }
+  var phase: Phase = .waiting
+  var request: String?
+  var notes: [String] = []
+  var failed = false
 }
 
 struct SearchState {
-  var activeID: String?
-  var rows: [Recording] = []
+  var terms: SearchTerms?
+  private(set) var order: [String] = []
+  private(set) var responses: [String: SourceResponse] = [:]
+  private(set) var rows: [Recording] = []
   var selectedID: String?
-  var status = ""
+  var showCandidates = false
 
-  mutating func begin(id: String) {
-    self = SearchState(activeID: id, status: "Идёт поиск…")
+  var selected: Recording? { rows.first { $0.id == selectedID } }
+  var confirmed: [Recording] { rows.filter { $0.candidate != true } }
+  var candidates: [Recording] { rows.filter { $0.candidate == true } }
+  var activeIDs: [String] { responses.values.compactMap(\.request) }
+  var isRunning: Bool { !activeIDs.isEmpty }
+  var failedCount: Int { responses.values.filter { $0.phase == .failed }.count }
+  var answeredCount: Int {
+    responses.values.filter { $0.phase == .complete || $0.phase == .failed }.count
+  }
+  var stopped: Bool { responses.values.contains { $0.phase == .stopped } }
+
+  mutating func begin(_ terms: SearchTerms, sources: [String]) {
+    self = SearchState(
+      terms: terms, order: sources,
+      responses: Dictionary(uniqueKeysWithValues: sources.map { ($0, SourceResponse()) }))
+  }
+
+  mutating func start(source: String, id: String) {
+    responses[source] = SourceResponse(phase: .running, request: id)
   }
 
   mutating func stop() {
-    activeID = nil
-    status = "Поиск остановлен"
+    for source in order where responses[source]?.request != nil {
+      responses[source]?.request = nil
+      responses[source]?.phase = .stopped
+    }
   }
 
   mutating func receive(_ event: HelperEvent) {
-    guard let activeID, event.id == activeID else { return }
+    guard let id = event.id, let source = order.first(where: { responses[$0]?.request == id })
+    else { return }
     switch event.type {
     case "results":
-      for var recording in event.items ?? [] {
-        recording.source = event.source ?? ""
-        rows.append(recording)
+      guard event.source == source else { return }
+      let offset = rows.firstIndex { $0.source == source } ?? rows.endIndex
+      rows.removeAll { $0.source == source }
+      let received = (event.items ?? []).map { item in
+        var item = item
+        item.source = source
+        return item
       }
-      if selectedID == nil { selectedID = rows.first?.id }
-      status = "Ответил источник «" + (event.source ?? "") + "». Поиск продолжается…"
-    case "done":
-      self.activeID = nil
-      status =
-        rows.isEmpty
-        ? "Совпадений нет. Попробуйте другое название или автора."
-        : "Найдено записей: \(rows.count)"
-    case "error":
-      self.activeID = nil
-      status = event.message ?? "Не удалось выполнить поиск."
+      rows.insert(contentsOf: received, at: min(offset, rows.count))
+      if !rows.contains(where: { $0.id == selectedID }) {
+        selectedID = confirmed.first?.id ?? candidates.first?.id
+      }
+      if confirmed.isEmpty && !candidates.isEmpty { showCandidates = true }
+      responses[source]?.notes = event.notes ?? []
+      responses[source]?.failed = event.failed == true
+    case "done", "error":
+      guard var response = responses[source] else { return }
+      if event.type == "error" {
+        response.failed = true
+        response.notes = [event.message ?? "Не удалось выполнить поиск."]
+      }
+      response.phase = response.failed ? .failed : .complete
+      response.request = nil
+      responses[source] = response
     default: break
     }
   }

@@ -1,81 +1,23 @@
 package main
 
 import (
-	"bufio"
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"gitlab.com/kettary/media-search/internal/model"
+	"gitlab.com/kettary/media-search/internal/appservice"
+	"gitlab.com/kettary/media-search/internal/search"
+	"gitlab.com/kettary/media-search/internal/session"
+	"gitlab.com/kettary/media-search/internal/store"
 	"gitlab.com/kettary/media-search/internal/torrent"
 )
-
-func TestFixturePartialSaveAndExpiry(t *testing.T) {
-	input, commands := io.Pipe()
-	events, output := io.Pipe()
-	exited := make(chan error, 1)
-	go func() { exited <- serve(input, output, true); output.Close() }()
-	scanner := bufio.NewScanner(events)
-	next := func(want string) map[string]any {
-		t.Helper()
-		if !scanner.Scan() {
-			t.Fatal("missing", want)
-		}
-		var e map[string]any
-		if err := json.Unmarshal(scanner.Bytes(), &e); err != nil || e["type"] != want || e["v"] != float64(1) {
-			t.Fatalf("%s: %v", want, e)
-		}
-		return e
-	}
-	send := func(r map[string]any) {
-		t.Helper()
-		r["v"] = 1
-		if err := json.NewEncoder(commands).Encode(r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(func() { commands.Close(); events.Close() })
-	next("ready")
-	send(map[string]any{"op": "search", "id": "one", "query": "Детство"})
-	result := next("results")
-	row := result["items"].([]any)[0].(map[string]any)
-	dir := t.TempDir()
-	path := filepath.Join(dir, "book.torrent")
-	send(map[string]any{"op": "save", "id": "file", "item": row["id"], "path": path})
-	if e := next("done"); e["id"] != "file" {
-		t.Fatal(e)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil || torrent.Validate(b) != nil {
-		t.Fatal("invalid fixture download", err)
-	}
-	send(map[string]any{"op": "cancel", "id": "one"})
-	next("error")
-	send(map[string]any{"op": "search", "id": "two", "query": "Детство"})
-	next("results")
-	send(map[string]any{"op": "save", "id": "stale", "item": row["id"], "path": path})
-	if e := next("error"); e["id"] != "stale" {
-		t.Fatal(e)
-	}
-	commands.Close()
-	// Drain terminal events while the server cancels its pending fixture.
-	for scanner.Scan() {
-	}
-	select {
-	case err := <-exited:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("helper survived EOF")
-	}
-}
 
 func TestAtomicSaveRetainsExistingFile(t *testing.T) {
 	dir := t.TempDir()
@@ -106,23 +48,23 @@ func TestAtomicSaveRetainsExistingFile(t *testing.T) {
 
 func TestProtocolRejectsVersionAndOversizedInput(t *testing.T) {
 	var out strings.Builder
-	if err := serve(strings.NewReader("{\"v\":2,\"id\":\"old\",\"op\":\"search\",\"query\":\"abc\"}\n"), &out, true); err != nil {
+	if err := serve(strings.NewReader("{\"v\":2,\"id\":\"old\",\"op\":\"search\",\"query\":\"abc\"}\n"), &out, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), `"type":"error"`) {
 		t.Fatal(out.String())
 	}
 	out.Reset()
-	if err := serve(strings.NewReader(strings.Repeat("x", 70000)), &out, true); err == nil {
+	if err := serve(strings.NewReader(strings.Repeat("x", 70000)), &out, nil, true); err == nil {
 		t.Fatal("accepted oversized input")
 	}
 }
 
 func TestOversizedSourceResultLeavesConnectionUsable(t *testing.T) {
 	var out strings.Builder
-	h := helper{out: json.NewEncoder(&out), searchID: "demo", downloads: make(map[string]download)}
-	item := model.Item{Title: strings.Repeat("<", 400000), Direct: "https://archive.org/book.zip"}
-	if err := h.results(t.Context(), "demo", "source", []model.Item{item}); err == nil {
+	h := helper{out: json.NewEncoder(&out), searches: map[string]string{"source": "demo"}, downloads: make(map[string]map[string]download)}
+	item := search.Recording{Title: strings.Repeat("<", 400000), Direct: "https://archive.org/book.zip"}
+	if err := h.results(t.Context(), "demo", "source", search.Result{Items: []search.Recording{item}}); err == nil {
 		t.Fatal("oversized source result accepted")
 	}
 	if len(h.downloads) != 0 || out.Len() != 0 {
@@ -131,5 +73,253 @@ func TestOversizedSourceResultLeavesConnectionUsable(t *testing.T) {
 	h.emit(event{Type: "ready"})
 	if !strings.Contains(out.String(), `"type":"ready"`) {
 		t.Fatal("connection not usable")
+	}
+}
+
+func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
+	s, cleanup, err := newFixture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	input, commands := io.Pipe()
+	events, output := io.Pipe()
+	stopped := make(chan error, 1)
+	go func() { stopped <- serve(input, output, s, true); output.Close() }()
+	decoder := json.NewDecoder(events)
+	encoder := json.NewEncoder(commands)
+	send := func(r request) {
+		t.Helper()
+		r.V = 1
+		if err := encoder.Encode(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := func() event {
+		t.Helper()
+		var e event
+		if err := decoder.Decode(&e); err != nil || e.V != 1 {
+			t.Fatal(e, err)
+		}
+		return e
+	}
+	fin := func() event {
+		t.Helper()
+		for {
+			e := next()
+			if e.Type == "done" || e.Type == "error" {
+				return e
+			}
+		}
+	}
+	defer func() {
+		commands.Close()
+		io.Copy(io.Discard, events)
+		if err := <-stopped; err != nil {
+			t.Error(err)
+		}
+		events.Close()
+	}()
+	if e := next(); e.Type != "ready" {
+		t.Fatal(e)
+	}
+	send(request{ID: "cfg", Op: "settings"})
+	cfg := fin()
+	if len(cfg.Sources) != 5 {
+		t.Fatal(cfg)
+	}
+	for _, src := range cfg.Sources {
+		if src.Account != (src.LoginPage != "") {
+			t.Fatalf("login info %+v", src)
+		}
+		send(request{ID: "search-" + src.ID, Op: "search", Source: src.ID, Query: "Детство", Readers: []string{"Иван", "Анна"}, Mode: "any"})
+	}
+	rows := map[string]recording{}
+	responses := map[string]event{}
+	var failure bool
+	for count := 0; count < 5; {
+		e := next()
+		switch e.Type {
+		case "done":
+			count++
+		case "results":
+			responses[e.Source] = e
+			if e.Failed == nil || e.Items == nil {
+				t.Fatal(e)
+			}
+			if e.Source == "nnmclub" && *e.Failed && e.Notes != nil && len(*e.Notes) > 0 {
+				failure = true
+				continue
+			}
+			if len(*e.Items) != 1 || *e.Failed {
+				t.Fatal(e)
+			}
+			rows[e.Source] = (*e.Items)[0]
+		default:
+			t.Fatal(e)
+		}
+	}
+	book := rows["librivox"]
+	zero := rows["rutor"]
+	candidate := rows["rutracker"]
+	if !failure || book.Filename != "Детство.zip" || book.TorrentFilename != "Детство.torrent" || zero.ID == book.ID || zero.Seeds == nil || *zero.Seeds != 0 || zero.Observed == nil || !candidate.Candidate || candidate.Origin != "catalog" || candidate.Page == "" || candidate.Filename != "" {
+		t.Fatal(rows, failure)
+	}
+	send(request{ID: "retry", Op: "search", Source: "nnmclub", Readers: []string{"Иван"}, Mode: "all"})
+	result := next()
+	if result.Type != "results" || result.Failed == nil || *result.Failed || result.Items == nil || len(*result.Items) != 1 || len((*result.Items)[0].Matched) != 1 {
+		t.Fatal(result)
+	}
+	fin()
+	compareWebSearch(t, responses, result)
+	dir := t.TempDir()
+	for _, kind := range []string{"audio", "torrent"} {
+		path := filepath.Join(dir, kind)
+		send(request{ID: "save-" + kind, Op: "save", Item: book.ID, Path: path, Kind: kind})
+		if first := next(); first.Type != "progress" || first.Bytes == nil {
+			t.Fatal(first)
+		}
+		if done := fin(); done.Type != "done" {
+			t.Fatal(done)
+		}
+		if kind == "audio" {
+			z, err := zip.OpenReader(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			z.Close()
+		} else {
+			data, err := os.ReadFile(path)
+			if err != nil || torrent.Validate(data) != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Supersede a slow operation on one source while using a different source's results.
+	send(request{ID: "first", Op: "search", Source: "rutor", Query: "Детство"})
+	send(request{ID: "second", Op: "search", Source: "rutor", Readers: []string{"Иван Иванов", "Анна"}, Mode: "all"})
+	send(request{ID: "during", Op: "save", Item: book.ID, Path: filepath.Join(dir, "parallel.torrent"), Kind: "torrent"})
+	terminal := map[string]string{}
+	for len(terminal) < 3 {
+		e := next()
+		switch e.Type {
+		case "done", "error":
+			terminal[e.ID] = e.Type
+		case "results":
+			if e.ID != "second" || e.Items == nil || len(*e.Items) != 1 || len((*e.Items)[0].Matched) != 2 {
+				t.Fatal(e)
+			}
+		case "progress":
+			if e.ID != "during" {
+				t.Fatal(e)
+			}
+		default:
+			t.Fatal(e)
+		}
+	}
+	if terminal["first"] != "error" || terminal["second"] != "done" || terminal["during"] != "done" {
+		t.Fatal(terminal)
+	}
+
+	send(request{ID: "same", Op: "search", Source: "librivox", Readers: []string{"Иван Иванов"}})
+	result = next()
+	if result.Items == nil || len(*result.Items) != 1 || (*result.Items)[0].ID != book.ID {
+		t.Fatal("unstable recording", result)
+	}
+	fin()
+	catalog := rows["kinozal"]
+	if !catalog.RequiresLogin || !strings.HasSuffix(catalog.Filename, ".torrent") {
+		t.Fatal("missing account download", catalog)
+	}
+	catalogPath := filepath.Join(dir, "catalog.torrent")
+	send(request{ID: "guest", Op: "save", Kind: "torrent", Item: catalog.ID, Path: catalogPath})
+	if e := fin(); e.Type != "error" || e.Code != "login_required" || e.Source != "kinozal" {
+		t.Fatal(e)
+	}
+	if _, err := os.Lstat(catalogPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("file created by failed download: %v", err)
+	}
+	for _, action := range []string{"status", "login", "logout"} {
+		send(request{ID: "session-" + action, Op: "session", Source: "kinozal", Action: action})
+		e := fin()
+		if e.Saved == nil || *e.Saved != (action == "login") {
+			t.Fatal(e)
+		}
+		if action == "login" {
+			send(request{ID: "connected", Op: "save", Kind: "torrent", Item: catalog.ID, Path: catalogPath})
+			if e := fin(); e.Type != "done" {
+				t.Fatal("retry after login", e)
+			}
+			data, err := os.ReadFile(catalogPath)
+			if err != nil || torrent.Validate(data) != nil {
+				t.Fatal("invalid catalog torrent", err)
+			}
+		}
+	}
+	var sources []store.Source
+	for _, src := range cfg.Sources {
+		sources = append(sources, store.Source{ID: src.ID, Enabled: src.ID != "librivox"})
+	}
+	send(request{ID: "prefs", Op: "setSources", Sources: sources})
+	if e := fin(); e.Type != "done" || slices.ContainsFunc(e.Sources, func(s sourceState) bool { return s.ID == "librivox" && s.Enabled }) {
+		t.Fatal(e)
+	}
+	send(request{ID: "off", Op: "save", Item: book.ID, Path: filepath.Join(dir, "disabled")})
+	if e := fin(); e.Type != "error" {
+		t.Fatal(e)
+	}
+	send(request{ID: "cancel-me", Op: "search", Source: "rutor", Query: "Детство"})
+	send(request{ID: "cancel-me", Op: "cancel"})
+	if e := next(); e.Type != "error" || e.ID != "cancel-me" {
+		t.Fatal(e)
+	}
+	// Stopping a retry leaves its previously visible row selectable in the window.
+	stoppedPath := filepath.Join(dir, "stopped-retry.torrent")
+	send(request{ID: "kept", Op: "save", Item: zero.ID, Path: stoppedPath, Kind: "torrent"})
+	if e := fin(); e.Type != "done" {
+		t.Fatal("stopped retry invalidated the displayed download", e)
+	}
+	kept, err := os.ReadFile(stoppedPath)
+	if err != nil || torrent.Validate(kept) != nil {
+		t.Fatal("previously displayed file was not saved", err)
+	}
+	// Even a reply already written to the pipe might be ignored by the GUI
+	// when Stop precedes delivery on the main queue.
+	send(request{ID: "new-empty", Op: "search", Source: "rutor", Query: "Другая"})
+	if e := next(); e.Items == nil || len(*e.Items) != 0 {
+		t.Fatal(e)
+	}
+	fin()
+	send(request{ID: "visible", Op: "save", Kind: "torrent", Item: zero.ID, Path: filepath.Join(dir, "queued.torrent")})
+	if e := fin(); e.Type != "done" {
+		t.Fatal(e)
+	}
+	send(request{ID: "close-me", Op: "search", Source: "rutor", Query: "Детство"})
+	commands.Close()
+	// In-flight work is cancelled when the app exits.
+	if e := next(); e.Type != "error" {
+		t.Fatal(e)
+	}
+}
+
+func TestLoginBrowserHandoffKeepsSessionState(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tracker-login")
+	t.Setenv("PHONOTEKA_BROWSER_HANDOFF", "1")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n[ \"$PHONOTEKA_BROWSER_HANDOFF\" = 1 ] && exit 4\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.OpenPreferences(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := appservice.New(p, nil, nil, session.New(dir, path))
+	var out strings.Builder
+	h := helper{service: s, out: json.NewEncoder(&out), active: make(map[string]context.CancelFunc)}
+	h.dispatch(t.Context(), request{V: 1, ID: "manual", Op: "session", Action: "login", Source: "rutracker"})
+	h.workers.Wait()
+	var e event
+	if err := json.Unmarshal([]byte(out.String()), &e); err != nil || e.Type != "done" || !e.External || e.Saved != nil || e.ID != "manual" {
+		t.Fatalf("unexpected handoff event %s (%v)", out.String(), err)
 	}
 }

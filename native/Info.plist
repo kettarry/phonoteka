@@ -4,11 +4,13 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>ru</string>
     <key>CFBundleExecutable</key><string>Phonoteka</string>
-    <key>CFBundleIdentifier</key><string>com.kettary.media-search.prototype</string>
+    <key>CFBundleIdentifier</key><string>com.kettary.media-search</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleIconFile</key><string>Phonoteka</string>
+    <key>CFBundleDisplayName</key><string>Фонотека</string>
     <key>CFBundleName</key><string>Фонотека</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.books</string>

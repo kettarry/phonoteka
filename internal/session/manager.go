@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,13 +28,18 @@ func (e publicError) PublicMessage() string { return string(e) }
 const (
 	errSource      publicError = "У этого источника нет отдельной сессии."
 	errLogin       publicError = "Вход не завершён. Откройте окно входа ещё раз."
-	errExternal    publicError = "Kinozal открыт в обычном браузере для ручного поиска."
+	errExternal    publicError = "Страница источника открыта в браузере для ручного поиска."
 	errCancelled   publicError = "Вход отменён."
 	errHelper      publicError = "Не удалось открыть окно входа. Проверьте, что tracker-login находится рядом с приложением."
 	errBusy        publicError = "Окно входа уже открыто."
 	errVault       publicError = "Не удалось открыть сессию в Связке ключей macOS."
 	errDestination publicError = "Источник перенаправил запрос на непроверенный адрес."
 )
+
+// ErrBrowserHandoff requests that the native app open the verified page in
+// the user's browser. No new cookies were collected by the login helper.
+const ErrBrowserHandoff publicError = "Продолжите в браузере."
+
 const maxSessionSize = 256 << 10
 
 type savedCookie struct {
@@ -45,8 +51,19 @@ type savedCookie struct {
 	Secure  bool   `json:"secure"`
 }
 
+// Keep browser-verification and analytics data outside the tracker session.
+// This also applies to cookies imported by previous versions of tracker-login.
+func unrelatedCookie(name string) bool {
+	name = strings.ToLower(name)
+	switch name {
+	case "cf_clearance", "__cf_bm", "_cfuvid", "_ga", "_gid":
+		return true
+	}
+	return strings.HasPrefix(name, "cf_chl_") || strings.HasPrefix(name, "_ga_") || strings.HasPrefix(name, "_ym_")
+}
+
 func (c savedCookie) valid(host string, now time.Time) bool {
-	if strings.TrimPrefix(strings.ToLower(c.Domain), ".") != host || !strings.HasPrefix(c.Path, "/") || c.Expires != 0 && c.Expires <= now.Unix() {
+	if unrelatedCookie(c.Name) || strings.TrimPrefix(strings.ToLower(c.Domain), ".") != host || !strings.HasPrefix(c.Path, "/") || c.Expires != 0 && c.Expires <= now.Unix() {
 		return false
 	}
 	cookie := http.Cookie{Name: c.Name, Value: c.Value, Path: c.Path}
@@ -94,6 +111,9 @@ func New(dataDir, helperPath string) *Manager {
 		if ctx.Err() != nil || errors.As(err, &exitErr) && exitErr.ExitCode() == 2 {
 			return nil, errCancelled
 		}
+		if exitErr != nil && exitErr.ExitCode() == 4 {
+			return nil, ErrBrowserHandoff
+		}
 		if exitErr != nil && exitErr.ExitCode() == 3 {
 			return nil, errExternal
 		}
@@ -123,7 +143,7 @@ func (m *Manager) load(t *tracker) error {
 	if len(data) > 0 && json.Unmarshal(data, &cookies) != nil {
 		return errVault
 	}
-	t.cookies = cookies
+	t.cookies = slices.DeleteFunc(cookies, func(c savedCookie) bool { return unrelatedCookie(c.Name) })
 	t.loaded = true
 	return nil
 }
@@ -185,7 +205,7 @@ func (m *Manager) Login(ctx context.Context, id string) error {
 	if window.Err() != nil || errors.Is(err, errCancelled) {
 		return errCancelled
 	}
-	if errors.Is(err, errExternal) || errors.Is(err, errHelper) {
+	if errors.Is(err, ErrBrowserHandoff) || errors.Is(err, errExternal) || errors.Is(err, errHelper) {
 		return err
 	}
 	if err != nil {
@@ -220,6 +240,36 @@ func (m *Manager) Logout(ctx context.Context, id string) error {
 	}
 	if t.cancel != nil {
 		t.cancel()
+	}
+	if err := m.save(t, nil); err != nil {
+		return err
+	}
+	t.guest = nil
+	t.generation++
+	return nil
+}
+
+// Generation identifies a login across requests so a late denial cannot revoke
+// a more recent login completed while the request was in flight.
+func (m *Manager) Generation(id string) uint64 {
+	t := m.trackers[id]
+	if t == nil {
+		return 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.generation
+}
+
+func (m *Manager) Invalidate(id string, generation uint64) error {
+	t := m.trackers[id]
+	if t == nil {
+		return errSource
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.generation != generation {
+		return nil
 	}
 	if err := m.save(t, nil); err != nil {
 		return err

@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"gitlab.com/kettary/media-search/internal/source"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,6 +87,88 @@ func TestAtomicSaveDetectsDestinationChanges(t *testing.T) {
 				want = "updated"
 			}
 			verifyUnchanged(t, dir, path, err, want)
+		})
+	}
+}
+
+func TestPublishNewRecording(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "recording")
+	if err := atomicSave(t.Context(), path, func(w *os.File) error { _, err := io.WriteString(w, "complete"); return err }); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "complete" {
+		t.Fatal(string(data), err)
+	}
+}
+
+type readFunc func([]byte) (int, error)
+
+func (f readFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestExclusiveCopyPreservesNamesOnFailure(t *testing.T) {
+	for _, scenario := range []string{"success", "exists", "cancel", "read failure", "replacement"} {
+		t.Run(scenario, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "book")
+			if scenario == "exists" {
+				if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			first := true
+			src := readFunc(func(p []byte) (int, error) {
+				if first {
+					first = false
+					return copy(p, "data"), nil
+				}
+				switch scenario {
+				case "cancel":
+					cancel()
+					return 0, io.EOF
+				case "replacement":
+					replacement := filepath.Join(dir, "replacement")
+					if err := os.WriteFile(replacement, []byte("other"), 0600); err != nil {
+						return 0, err
+					}
+					if err := os.Rename(replacement, path); err != nil {
+						return 0, err
+					}
+					fallthrough
+				case "read failure":
+					return 0, io.ErrUnexpectedEOF
+				default:
+					return 0, io.EOF
+				}
+			})
+			err := copyExclusive(ctx, src, path)
+			data, readErr := os.ReadFile(path)
+			switch scenario {
+			case "success":
+				if err != nil || readErr != nil || string(data) != "data" {
+					t.Fatal(err, readErr, string(data))
+				}
+			case "exists":
+				if !errors.Is(err, os.ErrExist) || string(data) != "existing" {
+					t.Fatal(err, string(data))
+				}
+			case "replacement":
+				if err == nil || string(data) != "other" {
+					t.Fatal(err, string(data))
+				}
+			default:
+				if !errors.Is(err, errPartialCopy) || readErr != nil || len(data) != 0 || !strings.Contains(err.Error(), "неполная копия") {
+					t.Fatalf("want empty file and actionable message: %v, %v, bytes %d", err, readErr, len(data))
+				}
+				e := operationError(ctx, request{Op: "save", ID: "test"}, download{}, err)
+				if e.Type != "error" || !strings.Contains(e.Message, "неполная копия") ||
+					scenario == "cancel" && !strings.Contains(e.Message, "отменено") {
+					t.Fatalf("recovery guidance was lost in IPC: %+v", e)
+				}
+			}
 		})
 	}
 }

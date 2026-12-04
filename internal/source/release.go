@@ -319,6 +319,10 @@ func trackerSearch(ctx context.Context, query string, readers []string, titleOnl
 }
 
 func trackerFailure(err error) error {
+	var login LoginRequired
+	if errors.As(err, &login) {
+		return login
+	}
 	var safe publicError
 	if errors.As(err, &safe) {
 		return safe

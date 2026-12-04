@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class HelperClient {
   var onEvent: ((HelperEvent) -> Void)?
-  var onDisconnect: (() -> Void)?
+  var onDisconnect: ((String?) -> Void)?
   private var child: Process?
   private var input: FileHandle?
   private var shutdownReply: (() -> Void)?
@@ -20,15 +20,57 @@ final class HelperClient {
       throw CocoaError(.fileNoSuchFile)
     }
     process.executableURL = executable
-    process.arguments = CommandLine.arguments.contains("--fixture") ? ["--fixture"] : []
+    let arguments = CommandLine.arguments
+    if arguments.contains("--fixture") {
+      process.arguments = ["--fixture"]
+    } else {
+      let profile: URL
+      if let i = arguments.firstIndex(of: "--profile") {
+        guard arguments.indices.contains(i + 1), arguments[i + 1].hasPrefix("/") else {
+          throw CocoaError(.fileReadInvalidFileName)
+        }
+        profile = URL(fileURLWithPath: arguments[i + 1], isDirectory: true)
+      } else {
+        profile = try FileManager.default.url(
+          for: .applicationSupportDirectory, in: .userDomainMask,
+          appropriateFor: nil, create: false
+        ).appendingPathComponent("Фонотека", isDirectory: true)
+      }
+      guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+      process.arguments = ["--profile", profile.path, "--resources", resources.path]
+    }
     process.standardInput = stdin
     process.standardOutput = stdout
     process.standardError = FileHandle.standardError
     _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     let token = UUID()
     generation = token
-    process.terminationHandler = { [weak self] _ in
-      DispatchQueue.main.async {
+    try process.run()
+    child = process
+    input = stdin.fileHandleForWriting
+    let reader = stdout.fileHandleForReading
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      var failure: String?
+      do {
+        try Self.readEvents(from: reader) { event in
+          DispatchQueue.main.async { [weak self] in
+            guard let self, self.generation == token else { return }
+            self.onEvent?(event)
+          }
+        }
+      } catch {
+        failure = "Несовместимый или повреждённый ответ поиска. Перезапустите помощник."
+      }
+      // A child can close stdout while it is still waiting for a request.
+      // Closing our input starts cooperative cancellation and cleanup in both cases.
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.generation == token else { return }
+        self.disconnect()
+      }
+      // Preserve the last startup error from the reader before reporting EOF.
+      process.waitUntilExit()
+      let reason = failure
+      DispatchQueue.main.async { [weak self] in
         guard let self, self.generation == token else { return }
         self.child = nil
         self.input = nil
@@ -36,26 +78,7 @@ final class HelperClient {
           self.shutdownReply = nil
           reply()
         } else {
-          self.onDisconnect?()
-        }
-      }
-    }
-    try process.run()
-    child = process
-    input = stdin.fileHandleForWriting
-    let reader = stdout.fileHandleForReading
-    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      do {
-        try Self.readEvents(from: reader) { event in
-          DispatchQueue.main.async { [weak self] in
-            guard let self, self.generation == token, self.child != nil else { return }
-            self.onEvent?(event)
-          }
-        }
-      } catch {
-        DispatchQueue.main.async { [weak self] in
-          guard let self, self.generation == token else { return }
-          self.disconnect()
+          self.onDisconnect?(reason)
         }
       }
     }
