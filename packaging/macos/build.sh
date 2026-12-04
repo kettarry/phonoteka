@@ -140,7 +140,10 @@ case ${1:-} in
         fi
 
         # A normal release can look up an existing key, never provision a new one.
-        public_key=$("$sdk/bin/generate_keys" --account "$sparkle_account" -p)
+        if ! public_key=$("$sdk/bin/generate_keys" --account "$sparkle_account" -p); then
+            echo "Не удалось получить открытый ключ $sparkle_account из Связки ключей издателя." >&2
+            exit 1
+        fi
         if [[ ! $public_key =~ ^[A-Za-z0-9+/]{43}=$ || $public_key != "$(plutil -extract SUPublicEDKey raw native/Info.plist)" ]]; then
             echo "Открытый ключ выпуска отличается от SUPublicEDKey в native/Info.plist." >&2
             exit 1

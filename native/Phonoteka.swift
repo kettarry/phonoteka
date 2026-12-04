@@ -79,7 +79,7 @@ struct PhonotekaApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
   var body: some Scene {
-    Window("Фонотека", id: "library") {
+    Window(SearchWindow.windowTitle, id: "library") {
       SearchWindow(library: delegate.library)
     }
     .defaultSize(width: 940, height: 610)
