@@ -1,0 +1,45 @@
+name: Merge shared CI updates
+
+on:
+  workflow_run:
+    workflows: [CI, Security]
+    types: [completed]
+  schedule:
+    - cron: '38 * * * *'
+
+concurrency:
+  group: merge-shared-ci
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      (github.repository == 'kettarry/phonoteka' || github.repository == 'kettarry/repository-template') &&
+      (github.event_name == 'schedule' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/github_actions/')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+      checks: read
+      statuses: read
+    steps:
+      - name: Load policy from the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the update and merge the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 .github/scripts/merge_shared_ci.py
