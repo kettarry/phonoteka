@@ -1,11 +1,17 @@
 NATIVE_FLAGS := -target arm64-apple-macos14.0 -parse-as-library -module-cache-path dist/native-build/modules
 
-.PHONY: native-app native-test native-dmg native-release
+.PHONY: native-app native-test native-dmg native-release native-update native-update-key
 native-app:
 	bash packaging/macos/build.sh app
 
 native-dmg:
 	bash packaging/macos/build.sh dmg
+
+native-update-key:
+	bash packaging/macos/build.sh update-key
+
+native-update:
+	bash packaging/macos/build.sh update
 
 native-release:
 	bash packaging/macos/build.sh release
