@@ -52,21 +52,6 @@ func TestRecordingsStaySeparateOnRetry(t *testing.T) {
 		t.Fatal(movie, err)
 	}
 }
-func TestSeedAge(t *testing.T) {
-	now := time.Unix(5000, 0)
-	seed := int64(0)
-	for _, tc := range []struct {
-		age  float64
-		want string
-	}{{0, "zero"}, {1799, "zero"}, {1800, "old"}, {-1, "unknown-age"}} {
-		obs := float64(now.Unix()) - tc.age
-		got, _ := seedStatus(&seed, &obs, now)
-		if got != tc.want {
-			t.Fatal(got, tc)
-		}
-	}
-}
-
 func TestTitleSearchCacheAndDownloadAfterPartialResponse(t *testing.T) {
 	db, err := store.OpenIndex(t.TempDir())
 	if err != nil {
@@ -142,7 +127,7 @@ func TestUnlabelledBookSeparateFromVerifiedCache(t *testing.T) {
 		return r
 	}
 	found := run([]model.Item{item}, nil, nil)
-	if len(found.Items) != 0 || len(found.Candidates) != 1 || found.Candidates[0].ReleaseID != "52" || found.Candidates[0].Download != "" {
+	if len(found.Items) != 0 || len(found.Candidates) != 1 || found.Candidates[0].SourceItemID != "52" || found.Candidates[0].PageURL != "https://nnmclub.to/forum/viewtopic.php?t=52" || found.Candidates[0].Download != "" {
 		t.Fatal(found)
 	}
 	if got := run([]model.Item{item}, nil, []string{"Другой"}); len(got.Candidates) != 0 {
@@ -183,4 +168,42 @@ func TestNativeRecordingKeepsSourceIdentityObservationAndOrigin(t *testing.T) {
 	check("catalog")
 	adapter = sample{err: errors.New("offline")}
 	check("index")
+}
+
+func TestReleasePage(t *testing.T) {
+	for _, tc := range []struct{ source, id, want string }{
+		{"nnmclub", "333", "https://nnmclub.to/forum/viewtopic.php?t=333"},
+		{"rutor", "26764", "https://rutor.info/torrent/26764"},
+		{"kinozal", "2&token=secret", ""},
+		{"kinozal", "", ""},
+		{"external", "3", ""},
+	} {
+		if got := ReleasePage(tc.source, tc.id, ""); got != tc.want {
+			t.Errorf("ReleasePage(%q, %q): got %q, want %q", tc.source, tc.id, got, tc.want)
+		}
+	}
+}
+
+func TestRuTorListedReleasePage(t *testing.T) {
+	for _, page := range []string{
+		"https://rutor.is/torrent/42/one",
+		"https://rutor.is/torrent/42/%D0%BA%D0%BD%D0%B8%D0%B3%D0%B0",
+		"https://rutor.info/torrent/42/another",
+	} {
+		if got := ReleasePage("rutor", "42", page); got != page {
+			t.Errorf("listed page %q returned %q", page, got)
+		}
+	}
+	for _, page := range []string{
+		"https://rutor.is/torrent/4242/one",
+		"https://rutor.is/torrent/42/..?secret=1",
+		"https://rutor.is/torrent/42/%2e%2e",
+		"https://rutor.is/torrent/42/a%2Fb",
+		"https://fake.invalid/torrent/42/one",
+		"https://user@rutor.is/torrent/42/one",
+	} {
+		if got := ReleasePage("rutor", "42", page); got != "" {
+			t.Errorf("unexpected release page %q for %q", got, page)
+		}
+	}
 }

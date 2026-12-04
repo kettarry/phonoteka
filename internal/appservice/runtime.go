@@ -1,4 +1,4 @@
-// Package appservice owns the local library used by the web and native transports.
+// Package appservice owns the local library used by the native macOS app.
 package appservice
 
 import (

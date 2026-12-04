@@ -247,7 +247,7 @@ func (h *helper) settings() []sourceState {
 	cfg := h.service.Settings()
 	rows := make([]sourceState, 0, len(cfg.Sources))
 	for _, s := range cfg.Sources {
-		rows = append(rows, sourceState{s.ID, s.Name, s.Enabled, slices.Contains(cfg.SessionSources, s.ID), appservice.PageURL("login", s.ID, "", "")})
+		rows = append(rows, sourceState{s.ID, s.Name, s.Enabled, slices.Contains(cfg.SessionSources, s.ID), appservice.LoginPageURL(s.ID)})
 	}
 	return rows
 }
