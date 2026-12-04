@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	imgurCover   = regexp.MustCompile(`^/[A-Za-z0-9]{5,8}\.(?:jpg|jpeg|png|webp)$`)
 	fastpicHost  = regexp.MustCompile(`^i[0-9]+\.fastpic\.(ru|org)$`)
 	imagebanHost = regexp.MustCompile(`^i[0-9]+\.imageban\.ru$`)
 )
@@ -43,6 +44,12 @@ func PublicCoverURL(source, raw string) string {
 			return u.String()
 		}
 	case "kinozal", "rutor", "rutracker", "nnmclub":
+		if source == "rutor" && host == "www.vokrug.tv" && strings.HasPrefix(u.Path, "/pic/news_photo/") {
+			return u.String()
+		}
+		if source == "nnmclub" && host == "i.imgur.com" && imgurCover.MatchString(u.Path) {
+			return u.String()
+		}
 		if source == "kinozal" && host == "kinozal.me" && strings.HasPrefix(u.Path, "/i/poster/") {
 			return u.String()
 		}

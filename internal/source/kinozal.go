@@ -15,9 +15,14 @@ import (
 
 const kinozalSite = "https://kinozal.me"
 
-type Kinozal struct{ bookSource }
+type Kinozal struct {
+	bookSource
+	public *http.Client // No tracker cookies or credentials on the Keepers' site.
+}
 
-func NewKinozal(c *http.Client) *Kinozal { return &Kinozal{bookSource{c}} }
+func NewKinozal(c *http.Client) *Kinozal {
+	return &Kinozal{bookSource{c}, newClient(6 * time.Second)}
+}
 
 var kinoUnits = strings.NewReplacer("КБ", "KB", "МБ", "MB", "ГБ", "GB", "ТБ", "TB")
 var kinoCategory = regexp.MustCompile(`\b2\b`)

@@ -46,6 +46,15 @@ struct Recording: Decodable, Identifiable {
     return parts.url
   }
 
+  var coverTopic: CoverTopic? {
+    guard coverURL == nil, source == "rutracker" || source == "kinozal",
+      origin == "catalog" || origin == "index", let page = browserPage,
+      let id = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
+      id.utf8.count <= 16
+    else { return nil }
+    return CoverTopic(source: source, id: id)
+  }
+
   var provenance: String {
     switch origin {
     case "catalog": "Из каталога"
@@ -117,6 +126,7 @@ struct HelperEvent: Decodable {
   let v: Int
   let id: String?
   let type: String
+  var coverURL: String?
   let source: String?
   let items: [Recording]?
   let code: String?

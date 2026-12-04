@@ -18,6 +18,19 @@ func coverURL(source, card, raw string) string {
 	if err != nil {
 		return ""
 	}
+	// NNM wraps the original poster in its image proxy. Only use the direct
+	// public image, validated by the same source policy as an unwrapped URL.
+	if source == "nnmclub" && u.Scheme == "https" && u.Host == "nnmstatic.win" &&
+		u.User == nil && u.EscapedPath() == "/forum/image.php" && u.Fragment == "" {
+		values, err := url.ParseQuery(u.RawQuery)
+		if err != nil || len(values) != 1 || len(values["link"]) != 1 {
+			return ""
+		}
+		u, err = url.Parse(values.Get("link"))
+		if err != nil {
+			return ""
+		}
+	}
 	if u.Scheme == "http" {
 		u.Scheme = "https"
 	}

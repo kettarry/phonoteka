@@ -106,3 +106,27 @@ func TestRuTrackerRedirectRequiresLogin(t *testing.T) {
 		t.Fatalf("public failure: %v", err)
 	}
 }
+
+func TestRuTrackerCatalogTopicCover(t *testing.T) {
+	const id = "6653335"
+	card := ruPost
+	requests := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.URL.String() != "https://rutracker.org/forum/viewtopic.php?t="+id || r.Method != http.MethodGet {
+			t.Fatal(r.URL, r.Method)
+		}
+		return response(card), nil
+	})}
+	site := NewRuTracker(client)
+	if got := site.TopicCover(t.Context(), id); got != "https://i74.fastpic.ru/big/2015/cover.jpg" {
+		t.Fatal(got)
+	}
+	card = "<div class=post_body>Нет изображения</div>" + ruPost
+	if got := site.TopicCover(t.Context(), id); got != "" {
+		t.Fatal("Картинка из ответа в теме:", got)
+	}
+	if got := site.TopicCover(t.Context(), "1&start=20"); got != "" || requests != 2 {
+		t.Fatal(got, requests)
+	}
+}

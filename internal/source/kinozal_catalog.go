@@ -29,7 +29,37 @@ func (a *Kinozal) SearchCatalog(ctx context.Context, kind, query string, readers
 		return nil, nil, nil
 	}
 	// The catalog is public. Do not send the tracker's session or its cookie jar.
-	return searchKeepers(ctx, newClient(6*time.Second), query, readers)
+	return searchKeepers(ctx, a.public, query, readers)
+}
+
+// TopicCover resolves the poster on the public Keepers' release page. Old
+// recordings store the release ID but not which audiobook collection listed it.
+func (a *Kinozal) TopicCover(ctx context.Context, id string) string {
+	if !topicNumber.MatchString(id) {
+		return ""
+	}
+	release := kinozalSite + "/details.php?id=" + id
+	for _, group := range []string{"3866", "3806"} {
+		if ctx.Err() != nil {
+			break
+		}
+		address := keepersOrigin + "/group/" + group + "/torrent/" + id
+		b, h, err := read(ctx, a.public, address, 1<<20)
+		if err != nil {
+			continue
+		}
+		for _, link := range elements(parseHTML(decodePage(b, h)), "a") {
+			if attr(link, "href") != release || !hasClass(link.Parent, "torrent-poster") {
+				continue
+			}
+			for _, img := range elements(link, "img") {
+				if poster := coverURL("kinozal", address, attr(img, "src")); poster != "" {
+					return poster
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func containsCatalogWords(text string, words []string) bool {

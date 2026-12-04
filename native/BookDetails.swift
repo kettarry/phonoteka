@@ -13,21 +13,51 @@ struct LibraryAccent: ShapeStyle {
 }
 
 private final class LoadedCover: ObservableObject {
-  @Published var artwork: (url: URL, image: CGImage)?
+  @Published var artwork: (key: BookCoverKey, image: CGImage)?
+}
+
+private struct BookCoverKey: Equatable {
+  let url: URL?
+  let topic: CoverTopic?
+}
+
+private struct CoverArtwork<Content: View>: View {
+  let book: Recording
+  let requests: CatalogCoverRequests
+  @ViewBuilder let content: (CGImage?) -> Content
+  @StateObject private var loaded = LoadedCover()
+
+  var body: some View {
+    let key = BookCoverKey(url: CoverAddress.url(book.coverURL), topic: book.coverTopic)
+    content(loaded.artwork?.key == key ? loaded.artwork?.image : nil)
+      .task(id: key) { [key] in
+        var address = key.url
+        if address == nil, let topic = key.topic {
+          address = CoverAddress.url(await requests.resolve(topic)?.absoluteString)
+        }
+        guard !Task.isCancelled else { return }
+        guard let url = address else {
+          loaded.artwork = nil
+          return
+        }
+        let image = try? await CoverImages.shared.image(for: url)
+        guard !Task.isCancelled else { return }
+        loaded.artwork = image.map { (key, $0) }
+      }
+  }
 }
 
 private struct BookCover: View {
   let title: String
-  let url: URL?
+  let image: CGImage?
   var width: CGFloat = 37
   var height: CGFloat = 47
-  @StateObject private var loaded = LoadedCover()
   @Environment(\.colorScheme) var scheme
   @Environment(\.colorSchemeContrast) var contrast
   var body: some View {
     Group {
-      if let artwork = loaded.artwork, artwork.url == url {
-        Image(decorative: artwork.image, scale: 1)
+      if let image {
+        Image(decorative: image, scale: 1)
           .resizable().aspectRatio(contentMode: .fit)
           .clipShape(RoundedRectangle(cornerRadius: 3))
       } else {
@@ -36,15 +66,6 @@ private struct BookCover: View {
     }
     .frame(width: width, height: height)
     .accessibilityHidden(true)
-    .task(id: url) {
-      guard let url else {
-        loaded.artwork = nil
-        return
-      }
-      let image = try? await CoverImages.shared.image(for: url)
-      guard !Task.isCancelled else { return }
-      loaded.artwork = image.map { (url, $0) }
-    }
   }
 
   private var placeholder: some View {
@@ -66,7 +87,7 @@ private struct BookCover: View {
       }
       .overlay {
         Text(String(title.prefix(1)))
-          .font(.system(size: width * 0.58, design: .serif)).foregroundStyle(textColor)
+          .font(.title2.weight(.medium)).foregroundStyle(textColor)
       }
   }
 }
@@ -74,9 +95,12 @@ private struct BookCover: View {
 struct BookRow: View {
   let book: Recording
   let sourceName: String
+  let requests: CatalogCoverRequests
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
-      BookCover(title: book.title, url: CoverAddress.url(book.coverURL))
+      CoverArtwork(book: book, requests: requests) { image in
+        BookCover(title: book.title, image: image)
+      }
       VStack(alignment: .leading, spacing: 4) {
         Text(book.title).font(.headline).lineLimit(3)
         let credits = [book.readers?.joined(separator: ", "), book.duration].compactMap { $0 }
@@ -102,20 +126,22 @@ struct BookDetails: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
-        if let url = CoverAddress.url(book.coverURL) {
-          ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 16) {
-              heading.frame(
-                minWidth: 168, idealWidth: 168, maxWidth: .infinity, alignment: .leading)
-              detailCover(url)
+        CoverArtwork(book: book, requests: library.coverRequests) { image in
+          if let image {
+            ViewThatFits(in: .horizontal) {
+              HStack(alignment: .top, spacing: 16) {
+                heading.frame(
+                  minWidth: 168, idealWidth: 168, maxWidth: .infinity, alignment: .leading)
+                BookCover(title: book.title, image: image, width: 90, height: 100)
+              }
+              VStack(alignment: .leading, spacing: 12) {
+                BookCover(title: book.title, image: image, width: 90, height: 100)
+                heading
+              }
             }
-            VStack(alignment: .leading, spacing: 12) {
-              detailCover(url)
-              heading
-            }
+          } else {
+            heading
           }
-        } else {
-          heading
         }
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
           if let readers = book.readers, !readers.isEmpty {
@@ -220,14 +246,11 @@ struct BookDetails: View {
     }
   }
 
-  private func detailCover(_ url: URL) -> some View {
-    BookCover(title: book.title, url: url, width: 90, height: 100)
-  }
-
   private var heading: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(library.sourceName(book.source)).font(.subheadline).foregroundStyle(.secondary)
-      Text(book.title).font(.system(.largeTitle, design: .serif)).textSelection(.enabled)
+      Text(book.title).font(.title.weight(.semibold))
+        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         .accessibilityAddTraits(.isHeader)
       if let author = book.author, !author.isEmpty {
         Text(author).font(.title3).textSelection(.enabled)

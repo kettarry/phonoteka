@@ -19,11 +19,14 @@ struct FavoritesView: View {
         Section(group.title) {
           ForEach(group.entries, id: \.id) { entry in
             let row = Row(group: group.id, book: entry.id)
-            BookRow(book: entry.book, sourceName: library.sourceName(entry.book.source))
-              .contentShape(Rectangle()).tag(row)
-              .accessibilityIdentifier("shelf-book-" + entry.id)
-              .onTapGesture { activate(row) }
-              .accessibilityAction { activate(row) }
+            BookRow(
+              book: entry.book, sourceName: library.sourceName(entry.book.source),
+              requests: library.coverRequests
+            )
+            .contentShape(Rectangle()).tag(row)
+            .accessibilityIdentifier("shelf-book-" + entry.id)
+            .onTapGesture { activate(row) }
+            .accessibilityAction { activate(row) }
           }
         }
       }

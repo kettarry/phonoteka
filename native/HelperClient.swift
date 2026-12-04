@@ -139,3 +139,87 @@ final class HelperClient {
     return true
   }
 }
+
+// A row and its open detail can be watching the same topic. Limit metadata
+// work separately so scrolling cannot occupy the helper's search/save slots.
+@MainActor
+final class CatalogCoverRequests {
+  private struct Pending {
+    let requestID = UUID().uuidString
+    var viewers: [UUID: CheckedContinuation<URL?, Never>] = [:]
+  }
+
+  private let send: (HelperRequest) -> Void
+  private var pending: [CoverTopic: Pending] = [:]
+  private var queue: [CoverTopic] = []
+  private var running: [String: CoverTopic] = [:]
+  private let cache = NSCache<NSString, NSURL>()
+
+  init(send: @escaping (HelperRequest) -> Void) {
+    self.send = send
+    cache.countLimit = 1024
+  }
+
+  func resolve(_ topic: CoverTopic) async -> URL? {
+    guard !Task.isCancelled else { return nil }
+    if let url = cache.object(forKey: topic.cacheKey) { return url as URL }
+    let viewer = UUID()
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        if pending[topic] == nil { queue.append(topic) }
+        pending[topic, default: Pending()].viewers[viewer] = continuation
+        pump()
+      }
+    } onCancel: {
+      Task { @MainActor in self.cancel(topic, viewer: viewer) }
+    }
+  }
+
+  private func pump() {
+    while running.count < 3, !queue.isEmpty {
+      let topic = queue.removeFirst()
+      guard let job = pending[topic] else { continue }
+      running[job.requestID] = topic
+      send(HelperRequest(id: job.requestID, op: "cover", source: topic.source, item: topic.id))
+    }
+  }
+
+  private func cancel(_ topic: CoverTopic, viewer: UUID) {
+    guard let waiter = pending[topic]?.viewers.removeValue(forKey: viewer) else { return }
+    waiter.resume(returning: nil)
+    guard let job = pending[topic], job.viewers.isEmpty else { return }
+    pending[topic] = nil
+    queue.removeAll { $0 == topic }
+    if running[job.requestID] != nil {
+      // The helper still owns this slot until it acknowledges cancellation.
+      send(HelperRequest(id: job.requestID, op: "cancel"))
+    }
+  }
+
+  func receive(_ event: HelperEvent) -> Bool {
+    guard let id = event.id, let topic = running.removeValue(forKey: id) else { return false }
+    if pending[topic]?.requestID == id, let job = pending.removeValue(forKey: topic) {
+      let url = event.type == "done" ? event.coverURL.flatMap(URL.init(string:)) : nil
+      if let url { cache.setObject(url as NSURL, forKey: topic.cacheKey) }
+      for waiter in job.viewers.values { waiter.resume(returning: url) }
+    }
+    pump()
+    return true
+  }
+
+  func disconnect() {
+    let jobs = pending.values
+    pending.removeAll()
+    running.removeAll()
+    queue.removeAll()
+    for job in jobs {
+      for waiter in job.viewers.values { waiter.resume(returning: nil) }
+    }
+  }
+}
+
+struct CoverTopic: Hashable {
+  let source: String
+  let id: String
+  fileprivate var cacheKey: NSString { (source + "/" + id) as NSString }
+}
