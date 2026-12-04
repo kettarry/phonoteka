@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/kettarry/phonoteka/internal/model"
+	_ "github.com/mattn/go-sqlite3"
 )
 
 // RuTrackerCatalog searches a local snapshot of published release titles.

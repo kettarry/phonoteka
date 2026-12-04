@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/kettarry/phonoteka/internal/model"
+	_ "github.com/mattn/go-sqlite3"
 )
 
 type Index struct{ db *sql.DB }
