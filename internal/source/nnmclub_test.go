@@ -60,7 +60,7 @@ func TestNNMClubSearchAndDownload(t *testing.T) {
 		t.Fatalf("rows=%+v notes=%v err=%v", rows, notes, e)
 	}
 	it := rows[0]
-	if it.CoverURL != "https://i2.imageban.ru/out/2026/cover.jpg" {
+	if it.CoverURL != "https://nnmstatic.win/forum/image.php?link="+url.QueryEscape("https://i2.imageban.ru/out/2026/cover.jpg") {
 		t.Fatal(it.CoverURL)
 	}
 	if it.ID != "1902748" || it.Author != "Клиффорд Саймак" || !slices.Equal(it.Readers, []string{"Марина Ракитина"}) || it.Duration != "01:09:05" || it.Seeds == nil || *it.Seeds != 0 || it.Observed == nil || it.Size == nil || *it.Size != 26738688 {
@@ -360,5 +360,39 @@ func TestNNMImageWrapperValidatesDestination(t *testing.T) {
 		if got := coverURL(tc.source, card, tc.raw); got != tc.want {
 			t.Errorf("coverURL(%q) = %q, want %q", tc.raw, got, tc.want)
 		}
+	}
+}
+
+func TestNNMClubKeepsFastpicCacheFromRelease(t *testing.T) {
+	const markup = `<div class="postbody"><var class="postImg postImgAligned img-right" title="https://nnmstatic.win/forum/image.php?link=https://i4.fastpic.org/big/2010/1219/3c/65e094305a94bfd18c7036b6d247873c.jpg"></var></div>`
+	const want = "https://nnmstatic.win/forum/image.php?link=https%3A%2F%2Fi4.fastpic.org%2Fbig%2F2010%2F1219%2F3c%2F65e094305a94bfd18c7036b6d247873c.jpg"
+	if got := leadCover("nnmclub", nnmOrigin+"/forum/viewtopic.php?t=273014", parseHTML(markup)); got != want {
+		t.Errorf("release cover = %q, want %q", got, want)
+	}
+}
+
+func TestNNMClubFavoriteTopicCover(t *testing.T) {
+	const page = "https://nnmclub.to/forum/viewtopic.php?t=273014"
+	const original = "https://i4.fastpic.org/big/2010/1219/3c/65e094305a94bfd18c7036b6d247873c.jpg"
+	const poster = `<div class="postbody"><var class="postImg" title="https://nnmstatic.win/forum/image.php?link=` + original + `"></var></div>`
+	content := poster
+	requests := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.Method != http.MethodGet || r.URL.String() != page || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL)
+		}
+		return response(content), nil
+	})}
+	site := NewNNMClubWithClient(client)
+	if got, want := site.TopicCover(t.Context(), "273014"), "https://nnmstatic.win/forum/image.php?link="+url.QueryEscape(original); got != want {
+		t.Errorf("cover = %q, want %q", got, want)
+	}
+	content = `<div class="postbody">Нет иллюстрации</div>` + poster
+	if got := site.TopicCover(t.Context(), "273014"); got != "" {
+		t.Errorf("accepted image from a reply: %q", got)
+	}
+	if got := site.TopicCover(t.Context(), "1&start=20"); got != "" || requests != 2 {
+		t.Fatal(got, requests)
 	}
 }

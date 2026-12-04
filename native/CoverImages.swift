@@ -15,6 +15,49 @@ enum CoverAddress {
       && parts.user == nil && parts.password == nil && (parts.port == nil || parts.port == 443)
   }
 
+  // The NNM image cache can be unavailable even while the original file is online.
+  static func nnmOriginal(for url: URL) -> URL? {
+    guard isHTTPS(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      parts.host == "nnmstatic.win", parts.port == nil,
+      parts.percentEncodedPath == "/forum/image.php", parts.fragment == nil,
+      let items = parts.queryItems, items.count == 1, items[0].name == "link",
+      let value = items[0].value, let original = URLComponents(string: value)
+    else { return nil }
+    return publicImage(original)
+  }
+
+  static func fastpicMirror(for url: URL) -> URL? {
+    guard isHTTPS(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      let host = parts.host?.lowercased(), host.hasSuffix(".fastpic.ru"),
+      publicImage(parts) != nil
+    else { return nil }
+    parts.host = String(host.dropLast(2)) + "org"
+    return parts.url
+  }
+
+  private static func publicImage(_ parts: URLComponents) -> URL? {
+    var original = parts
+    guard
+      original.scheme == "https" || original.scheme == "http", original.user == nil,
+      original.password == nil, original.port == nil, original.query == nil, original.fragment == nil,
+      let host = original.host,
+      !original.path.components(separatedBy: "/").contains(where: { $0 == "." || $0 == ".." }),
+      original.path.rangeOfCharacter(from: CharacterSet(charactersIn: "\\?#%").union(.controlCharacters)) == nil
+    else { return nil }
+    let isFastpic = host.range(
+      of: #"\Ai[0-9]+\.fastpic\.(?:org|ru)\z"#, options: [.regularExpression, .caseInsensitive]) != nil
+    let isImageban = host.range(
+      of: #"\Ai[0-9]+\.imageban\.ru\z"#, options: [.regularExpression, .caseInsensitive]) != nil
+    guard (isFastpic && (original.path.hasPrefix("/big/") || original.path.hasPrefix("/thumb/")))
+      || (isImageban && original.path.hasPrefix("/out/"))
+    else { return nil }
+    original.scheme = "https"
+    guard let address = original.url,
+      ["jpg", "jpeg", "png", "webp"].contains(address.pathExtension.lowercased())
+    else { return nil }
+    return address
+  }
+
   static func allowsRedirect(from original: URL, to destination: URL) -> Bool {
     guard isHTTPS(destination), let from = original.host?.lowercased(),
       let to = destination.host?.lowercased()
@@ -96,6 +139,25 @@ actor CoverImages {
   }
 
   private func download(_ url: URL) async throws -> CGImage? {
+    let preferred = CoverAddress.fastpicMirror(for: url) ?? url
+    let fallback = preferred == url ? CoverAddress.nnmOriginal(for: url) : url
+    let image: CGImage?
+    if let fallback {
+      if let poster = try? await fetch(preferred) {
+        image = poster
+      } else {
+        image = try await fetch(fallback)
+      }
+    } else {
+      image = try await fetch(preferred)
+    }
+    if let image {
+      cache.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
+    }
+    return image
+  }
+
+  private func fetch(_ url: URL) async throws -> CGImage? {
     try Task.checkCancellation()
     let (bytes, response) = try await session.bytes(from: url)
     defer { bytes.task.cancel() }
@@ -124,9 +186,6 @@ actor CoverImages {
       kCGImageSourceShouldCacheImmediately: true,
       kCGImageSourceThumbnailMaxPixelSize: 256,
     ]
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-    else { return nil }
-    cache.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
-    return image
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 }

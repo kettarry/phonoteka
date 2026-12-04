@@ -47,8 +47,17 @@ struct Recording: Decodable, Identifiable {
   }
 
   var coverTopic: CoverTopic? {
-    guard coverURL == nil, source == "rutracker" || source == "kinozal",
-      origin == "catalog" || origin == "index", let page = browserPage,
+    guard coverURL?.isEmpty != false else { return nil }
+    switch source {
+    case "rutracker", "kinozal":
+      guard origin == "catalog" || origin == "index" else { return nil }
+    case "nnmclub":
+      // Earlier versions saved some favourites without the poster from the topic page.
+      guard addedAt != nil else { return nil }
+    default:
+      return nil
+    }
+    guard let page = browserPage,
       let id = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
       id.utf8.count <= 16
     else { return nil }

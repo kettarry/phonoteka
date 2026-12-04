@@ -161,6 +161,11 @@ struct SearchStateTests {
     let row = try JSONDecoder().decode(Recording.self, from: Data(json.utf8))
     let topic = CoverTopic(source: "rutracker", id: "6653335")
     precondition(row.coverTopic == topic)
+    let savedNNM = #"{"id":"shelf","source":"nnmclub","title":"Гарри Поттер 1–7","page":"https://nnmclub.to/forum/viewtopic.php?t=273014","addedAt":123}"#
+    var oldFavorite = try JSONDecoder().decode(Recording.self, from: Data(savedNNM.utf8))
+    precondition(oldFavorite.coverTopic == CoverTopic(source: "nnmclub", id: "273014"))
+    oldFavorite.addedAt = nil
+    precondition(oldFavorite.coverTopic == nil)
     var requests: [HelperRequest] = []
     let covers = CatalogCoverRequests { requests.append($0) }
     let first = Task { await covers.resolve(topic) }

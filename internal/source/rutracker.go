@@ -146,20 +146,7 @@ func (a *RuTracker) Search(ctx context.Context, kind, query string, readers []st
 // TopicCover reads only the first post of this edition. Catalog rows do not
 // contain artwork and do not need a tracker search or a download session.
 func (a *RuTracker) TopicCover(ctx context.Context, id string) string {
-	if !topicNumber.MatchString(id) {
-		return ""
-	}
-	page := "https://rutracker.org/forum/viewtopic.php?t=" + id
-	data, headers, err := read(ctx, a.client, page, 1<<20)
-	if err != nil {
-		return ""
-	}
-	for node := range parseHTML(decodePage(data, headers)).Descendants() {
-		if node.Type == html.ElementNode && hasClass(node, "post_body") {
-			return leadCover("rutracker", page, node)
-		}
-	}
-	return ""
+	return forumTopicCover(ctx, a.client, "https://rutracker.org", "rutracker", "post_body", id)
 }
 
 func (a *RuTracker) Download(ctx context.Context, topic string) ([]byte, error) {

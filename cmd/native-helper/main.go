@@ -283,6 +283,7 @@ func serve(in io.Reader, out io.Writer, service *appservice.Service, fixture boo
 		h.topicCovers = map[string]func(context.Context, string) string{
 			"rutracker": source.NewRuTracker(client).TopicCover,
 			"kinozal":   source.NewKinozal(client).TopicCover,
+			"nnmclub":   source.NewNNMClubWithClient(client).TopicCover,
 		}
 	}
 	defer func() { cancel(); h.workers.Wait() }()
