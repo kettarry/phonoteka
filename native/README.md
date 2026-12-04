@@ -34,7 +34,15 @@ node --check media/static/app.js
 
 ## Установочный образ
 
-Перед выпуском на Mac с Apple Silicon запустите `go test -race ./...` и `make native-test native-dmg`. Цель `native-dmg` собирает приложение и создаёт образ с приложением и ссылкой на «Программы». Для работы без первой загрузки снимка передайте `CATALOG_SQLITE` с путём к готовому публичному каталогу RuTracker. Сборка проверяет целостность SQLite перед копированием. Первоначальный архив издателя можно преобразовать командой `go run ./cmd/import-rutracker-catalog --archive /path/to/csv_YYYYMMDD.7z --output /path/to/rutracker-books.sqlite`.
+На Mac с Apple Silicon проверьте Go-код, включая части для macOS, и соберите DMG:
+
+```sh
+go test -race ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+make native-test native-dmg
+```
+
+Цель `native-dmg` собирает приложение и создаёт образ с приложением и ссылкой на «Программы». Для работы без первой загрузки снимка передайте `CATALOG_SQLITE` с путём к готовому публичному каталогу RuTracker. Сборка проверяет целостность SQLite перед копированием. Первоначальный архив издателя можно преобразовать командой `go run ./cmd/import-rutracker-catalog --archive /path/to/csv_YYYYMMDD.7z --output /path/to/rutracker-books.sqlite`.
 
 Для выпуска с Developer ID на машине сборки должны быть доступны сертификат с закрытым ключом и именованный профиль notarytool в Связке ключей. Профиль хранит учётные данные вне проекта. Чтобы собрать комплект с Hardened Runtime, подписать вложенные процессы, приложение и образ, отправить образ в Apple и проверить прикреплённый билет, выполните:
 
