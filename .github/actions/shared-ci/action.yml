@@ -1,0 +1,6 @@
+name: Shared CI
+description: Run the pinned project checks from kettarry/.github.
+runs:
+  using: composite
+  steps:
+    - uses: kettarry/.github/actions/ci@c6b89b695a6b23db1751aff7b21320f698d01949 # v1.0.0
