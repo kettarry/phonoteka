@@ -156,8 +156,14 @@ func TestFixtureFiveSourcesSearchRetrySaveAndSettings(t *testing.T) {
 	if len(cfg.Sources) != 5 {
 		t.Fatal(cfg)
 	}
+	loginPages := map[string]string{
+		"rutracker": "https://rutracker.org/forum/login.php",
+		"kinozal":   "https://kinozal.me/login.php",
+		"nnmclub":   "https://nnmclub.to/forum/login.php",
+	}
 	for _, src := range cfg.Sources {
-		if src.Account != (src.LoginPage != "") {
+		wantPage, hasAccount := loginPages[src.ID]
+		if src.Account != hasAccount || src.LoginPage != wantPage {
 			t.Fatalf("login info %+v", src)
 		}
 		send(request{ID: "search-" + src.ID, Op: "search", Source: src.ID, Query: "Детство", Readers: []string{"Иван", "Анна"}, Mode: "any"})

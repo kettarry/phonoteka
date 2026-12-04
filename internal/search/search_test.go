@@ -169,3 +169,41 @@ func TestNativeRecordingKeepsSourceIdentityObservationAndOrigin(t *testing.T) {
 	adapter = sample{err: errors.New("offline")}
 	check("index")
 }
+
+func TestReleasePage(t *testing.T) {
+	for _, tc := range []struct{ source, id, want string }{
+		{"nnmclub", "333", "https://nnmclub.to/forum/viewtopic.php?t=333"},
+		{"rutor", "26764", "https://rutor.info/torrent/26764"},
+		{"kinozal", "2&token=secret", ""},
+		{"kinozal", "", ""},
+		{"external", "3", ""},
+	} {
+		if got := ReleasePage(tc.source, tc.id, ""); got != tc.want {
+			t.Errorf("ReleasePage(%q, %q): got %q, want %q", tc.source, tc.id, got, tc.want)
+		}
+	}
+}
+
+func TestRuTorListedReleasePage(t *testing.T) {
+	for _, page := range []string{
+		"https://rutor.is/torrent/42/one",
+		"https://rutor.is/torrent/42/%D0%BA%D0%BD%D0%B8%D0%B3%D0%B0",
+		"https://rutor.info/torrent/42/another",
+	} {
+		if got := ReleasePage("rutor", "42", page); got != page {
+			t.Errorf("listed page %q returned %q", page, got)
+		}
+	}
+	for _, page := range []string{
+		"https://rutor.is/torrent/4242/one",
+		"https://rutor.is/torrent/42/..?secret=1",
+		"https://rutor.is/torrent/42/%2e%2e",
+		"https://rutor.is/torrent/42/a%2Fb",
+		"https://fake.invalid/torrent/42/one",
+		"https://user@rutor.is/torrent/42/one",
+	} {
+		if got := ReleasePage("rutor", "42", page); got != "" {
+			t.Errorf("unexpected release page %q for %q", got, page)
+		}
+	}
+}
