@@ -3,10 +3,16 @@ import SwiftUI
 
 struct SettingsWindow: View {
   @ObservedObject var library: Library
+  @ObservedObject var updates: ApplicationUpdates
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
+        if updates.isConfigured {
+          Toggle("Автоматически проверять обновления Фонотеки", isOn: Binding(
+            get: { updates.automaticallyChecks }, set: updates.setAutomaticChecks))
+          Divider()
+        }
         Text("Источники поиска").font(.title2.bold())
         if let message = library.settingsError ?? library.connectionError {
           Text(message).foregroundStyle(.primary)

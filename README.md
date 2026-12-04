@@ -3,6 +3,7 @@
 Ищите русскоязычные аудиокниги по названию, автору или голосу любимого чтеца. Фонотека собирает исполнения из LibriVox, RuTracker, RuTor, NNM-Club и Кинозала в одном окне на Mac. В карточке записи можно сравнить чтецов и длительность, скачать книгу или отложить её на потом.
 
 [![CI](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml)
+[![Покрытие тестами Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
 [![Security](https://github.com/kettarry/phonoteka/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
 [![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -17,6 +18,12 @@
 2. Запустите Фонотеку из **Программ**. У сборки 1.1.1 нет нотариализации Apple. Если macOS запросит подтверждение, следуйте [инструкции Apple для первого запуска](https://support.apple.com/ru-ru/102445).
 
 Если раньше вы запускали `Аудиокниги.command`, сначала завершите её через Ctrl+C.
+
+## Обновление приложения
+
+При работе Фонотека раз в сутки проверяет стабильные выпуски на GitHub. Когда появляется новая версия, приложение предлагает установить её и перезапуститься. Обновление можно отложить. Для проверки в любой момент выберите **Фонотека → Проверить обновления…**. Автоматическую проверку можно отключить в настройках (⌘,).
+
+Если в меню вашей версии ещё нет этой команды, скачайте первый выпуск с автообновлением из [GitHub Releases](https://github.com/kettarry/phonoteka/releases/latest), завершите Фонотеку и замените её в папке **Программы**. Избранное и настройки хранятся отдельно от приложения.
 
 ## От поиска до прослушивания
 

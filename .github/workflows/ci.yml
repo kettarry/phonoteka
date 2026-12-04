@@ -18,6 +18,8 @@ jobs:
     name: Go
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,11 +37,31 @@ jobs:
       - run: go vet ./...
       - run: go test -race -coverprofile=coverage.out ./...
       - name: Check Go coverage
+        id: coverage
         env:
           MIN_COVERAGE: 75
         run: |
           go tool cover -func=coverage.out > coverage.txt
           total=$(awk '/^total:/ {print $NF}' coverage.txt)
+          echo "total=$total" >> "$GITHUB_OUTPUT"
           echo "Go statement coverage: **$total** (minimum $MIN_COVERAGE%)." >> "$GITHUB_STEP_SUMMARY"
           awk -v total="${total%\%}" -v minimum="$MIN_COVERAGE" 'BEGIN {exit !(total+0 >= minimum)}'
       - run: go build ./...
+
+  coverage-badge:
+    name: Publish coverage for README
+    needs: go
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+    steps:
+      - name: Record the measured percentage on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COVERAGE: ${{ needs.go.outputs.coverage }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --silent \
+            -f name='Go coverage' -f head_sha="$GITHUB_SHA" -f status=completed -f conclusion=success \
+            -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f "output[title]=$COVERAGE" -f "output[summary]=Go statement coverage: $COVERAGE"
