@@ -7,7 +7,7 @@
 [![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.1-macos/Phonoteka-1.1-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее
+**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.1-macos/Phonoteka-1.1-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.1](CHANGELOG.md)
 
 ![Поиск «Детство» по пяти источникам и карточка выбранного исполнения](docs/screenshots/search.jpg)
 
