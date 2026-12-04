@@ -1,6 +1,18 @@
 package model
 
-import "context"
+import (
+	"context"
+	"regexp"
+)
+
+var librivoxSlug = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,255}$`)
+
+func LibriVoxPage(id string) string {
+	if !librivoxSlug.MatchString(id) {
+		return ""
+	}
+	return "https://librivox.org/" + id + "/"
+}
 
 // Item holds the source recording and the display metadata for the local index.
 type Item struct {

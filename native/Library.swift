@@ -127,6 +127,7 @@ final class Library: ObservableObject {
   private var restoreTerms: SearchTerms?
   private var repeatOnConnect = false
   let helper = HelperClient()
+  lazy var coverRequests = CatalogCoverRequests { [weak self] in self?.send($0) }
 
   init() {
     helper.onEvent = { [weak self] in self?.receive($0) }
@@ -146,6 +147,7 @@ final class Library: ObservableObject {
   }
 
   private func disconnected(_ reason: String?) {
+    coverRequests.disconnect()
     ready = false
     connectionError = connectionError ?? reason ?? "Связь с поиском потеряна."
     restoreTerms = search.terms ?? restoreTerms
@@ -339,6 +341,7 @@ final class Library: ObservableObject {
   }
 
   private func receive(_ event: HelperEvent) {
+    if coverRequests.receive(event) { return }
     if event.type == "ready" {
       loadSettings()
       return

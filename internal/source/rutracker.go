@@ -142,6 +142,19 @@ func (a *RuTracker) Search(ctx context.Context, kind, query string, readers []st
 		return forumRelease(ctx, a.client, c, "rutracker", "RuTracker", "post_body")
 	})
 }
+
+// TopicCover refreshes the poster from the live first post or uses its published snapshot.
+func (a *RuTracker) TopicCover(ctx context.Context, id string) string {
+	if !topicNumber.MatchString(id) || ctx.Err() != nil {
+		return ""
+	}
+	image := forumTopicCover(ctx, a.client, "https://rutracker.org", "rutracker", "post_body", id)
+	if image == "" && ctx.Err() == nil {
+		return archivedRuTrackerCover(id)
+	}
+	return image
+}
+
 func (a *RuTracker) Download(ctx context.Context, topic string) ([]byte, error) {
 	if !topicNumber.MatchString(topic) {
 		return nil, publicError("Ссылка на раздачу RuTracker устарела. Повторите поиск.")

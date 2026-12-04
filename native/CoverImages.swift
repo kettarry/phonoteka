@@ -15,6 +15,56 @@ enum CoverAddress {
       && parts.user == nil && parts.password == nil && (parts.port == nil || parts.port == 443)
   }
 
+  // The NNM image cache can be unavailable even while the original file is online.
+  static func nnmOriginal(for url: URL) -> URL? {
+    guard isHTTPS(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      parts.host == "nnmstatic.win", parts.port == nil,
+      parts.percentEncodedPath == "/forum/image.php", parts.fragment == nil,
+      let items = parts.queryItems, items.count == 1, items[0].name == "link",
+      let value = items[0].value, let original = URLComponents(string: value)
+    else { return nil }
+    return publicImage(original)
+  }
+
+  static func fastpicMirror(for url: URL) -> URL? {
+    guard isHTTPS(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      let host = parts.host?.lowercased(), host.hasSuffix(".fastpic.ru"),
+      publicImage(parts) != nil
+    else { return nil }
+    parts.host = String(host.dropLast(2)) + "org"
+    return parts.url
+  }
+
+  static func isFastpicFile(_ url: URL) -> Bool {
+    guard isHTTPS(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      let host = parts.host?.lowercased(), host.hasSuffix(".fastpic.org") || host.hasSuffix(".fastpic.ru")
+    else { return false }
+    return publicImage(parts) != nil
+  }
+
+  private static func publicImage(_ parts: URLComponents) -> URL? {
+    var original = parts
+    guard
+      original.scheme == "https" || original.scheme == "http", original.user == nil,
+      original.password == nil, original.port == nil, original.query == nil, original.fragment == nil,
+      let host = original.host,
+      !original.path.components(separatedBy: "/").contains(where: { $0 == "." || $0 == ".." }),
+      original.path.rangeOfCharacter(from: CharacterSet(charactersIn: "\\?#%").union(.controlCharacters)) == nil
+    else { return nil }
+    let isFastpic = host.range(
+      of: #"\Ai[0-9]+\.fastpic\.(?:org|ru)\z"#, options: [.regularExpression, .caseInsensitive]) != nil
+    let isImageban = host.range(
+      of: #"\Ai[0-9]+\.imageban\.ru\z"#, options: [.regularExpression, .caseInsensitive]) != nil
+    guard (isFastpic && (original.path.hasPrefix("/big/") || original.path.hasPrefix("/thumb/")))
+      || (isImageban && original.path.hasPrefix("/out/"))
+    else { return nil }
+    original.scheme = "https"
+    guard let address = original.url,
+      ["jpg", "jpeg", "png", "webp"].contains(address.pathExtension.lowercased())
+    else { return nil }
+    return address
+  }
+
   static func allowsRedirect(from original: URL, to destination: URL) -> Bool {
     guard isHTTPS(destination), let from = original.host?.lowercased(),
       let to = destination.host?.lowercased()
@@ -96,19 +146,161 @@ actor CoverImages {
   }
 
   private func download(_ url: URL) async throws -> CGImage? {
-    try Task.checkCancellation()
-    let (bytes, response) = try await session.bytes(from: url)
-    defer { bytes.task.cancel() }
-    guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-      response.expectedContentLength <= byteLimit
-    else { return nil }
-
-    var data = Data()
-    for try await byte in bytes {
-      guard data.count < byteLimit else { return nil }
-      data.append(byte)
+    let preferred = CoverAddress.fastpicMirror(for: url) ?? url
+    let fallback = preferred == url ? CoverAddress.nnmOriginal(for: url) : url
+    let image: CGImage?
+    if let fallback {
+      if let poster = try? await fetch(preferred) {
+        image = poster
+      } else {
+        image = try await fetch(fallback)
+      }
+    } else {
+      image = try await fetch(preferred)
     }
+    if let image {
+      cache.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
+    }
+    return image
+  }
+
+  private func fetch(_ url: URL) async throws -> CGImage? {
+    let fastpic = CoverAddress.isFastpicFile(url)
+    var request = URLRequest(url: url)
+    if fastpic {
+      request.timeoutInterval = 3
+      request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+    }
+    let prefix: FastpicPrefix?
+    do {
+      guard let (_, data) = try await read(request, retainFastpicPrefix: fastpic) else { return nil }
+      return thumbnail(data)
+    } catch let partial as FastpicPrefix {
+      prefix = partial
+    } catch let error as URLError where fastpic && Self.isInterrupted(error) {
+      prefix = nil
+    }
+
+    // Some Fastpic servers send the headers and only the beginning of the file.
     try Task.checkCancellation()
+    let data = try await withThrowingTaskGroup(of: Data?.self) { group in
+      group.addTask { try await self.readRanges(url, prefix: prefix) }
+      group.addTask {
+        try await Task.sleep(for: .seconds(120))
+        throw URLError(.timedOut)
+      }
+      defer { group.cancelAll() }
+      return try await group.next() ?? nil
+    }
+    return data.flatMap(thumbnail)
+  }
+
+  private struct FastpicPrefix: Error {
+    let data: Data
+    let length: Int
+    let validator: String
+  }
+
+  private static func isInterrupted(_ error: URLError) -> Bool {
+    [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code)
+  }
+
+  // Only a strong entity tag proves that independently fetched byte ranges belong together.
+  private static func strongETag(_ http: HTTPURLResponse) -> String? {
+    guard let tag = http.value(forHTTPHeaderField: "ETag"), tag.utf8.count >= 2,
+      tag.utf8.first == 34, tag.utf8.last == 34,
+      tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) || $0 >= 128 })
+    else { return nil }
+    return tag
+  }
+
+  private func read(_ request: URLRequest, rangeLimit: Int? = nil, retainFastpicPrefix: Bool = false)
+    async throws -> (HTTPURLResponse, Data)?
+  {
+    try Task.checkCancellation()
+    let (bytes, response) = try await session.bytes(for: request)
+    defer { bytes.task.cancel() }
+    guard let http = response as? HTTPURLResponse else { return nil }
+    let limit: Int
+    switch http.statusCode {
+    case 200: limit = byteLimit
+    case 206:
+      guard let rangeLimit else { return nil }
+      limit = rangeLimit
+    default: return nil
+    }
+    guard response.expectedContentLength <= limit else { return nil }
+    return try await withTaskCancellationHandler {
+      var data = Data()
+      let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
+      let identity = encoding == nil || encoding == "identity"
+      do {
+        for try await byte in bytes {
+          guard data.count < limit else { return nil }
+          data.append(byte)
+        }
+        try Task.checkCancellation()
+        if identity, response.expectedContentLength >= 0, data.count != response.expectedContentLength {
+          throw URLError(.networkConnectionLost)
+        }
+        return (http, data)
+      } catch let error as URLError where retainFastpicPrefix && Self.isInterrupted(error) {
+        try Task.checkCancellation()
+        guard identity, !data.isEmpty, data.count < response.expectedContentLength,
+          let validator = Self.strongETag(http)
+        else { throw error }
+        throw FastpicPrefix(data: data, length: Int(response.expectedContentLength), validator: validator)
+      }
+    } onCancel: {
+      bytes.task.cancel()
+    }
+  }
+
+  private func readRanges(_ url: URL, prefix: FastpicPrefix?) async throws -> Data? {
+    // Larger range responses can stall at the same offset as a full-file transfer.
+    let chunk = 8192
+    var data = prefix?.data ?? Data()
+    var total = prefix?.length
+    var validator = prefix?.validator
+    var retries = 0
+    while data.count < (total ?? byteLimit) {
+      let start = data.count
+      let end = min(start + chunk, total ?? byteLimit) - 1
+      var request = URLRequest(url: url, timeoutInterval: 5)
+      request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+      request.setValue("bytes=\(start)-\(end)", forHTTPHeaderField: "Range")
+      request.setValue(validator, forHTTPHeaderField: "If-Range")
+      do {
+        guard let (http, payload) = try await read(request, rangeLimit: chunk) else { return nil }
+        // A server can ignore Range or send a complete new version in response to If-Range.
+        if http.statusCode == 200 { return payload }
+        let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
+        guard encoding == nil || encoding == "identity",
+          let header = http.value(forHTTPHeaderField: "Content-Range"),
+          let suffix = header.split(separator: "/").last, let length = Int(suffix),
+          length > start, length <= byteLimit, total == nil || total == length
+        else { return nil }
+        let last = min(end, length - 1)
+        guard header == "bytes \(start)-\(last)/\(length)", payload.count <= last - start + 1
+        else { return nil }
+        guard payload.count == last - start + 1 else { throw URLError(.networkConnectionLost) }
+        if start > 0 || last + 1 < length {
+          guard let tag = Self.strongETag(http) else { return nil }
+          if let validator, !validator.utf8.elementsEqual(tag.utf8) { return nil }
+          validator = tag
+        }
+        total = length
+        data.append(payload)
+        retries = 0
+      } catch let error as URLError where Self.isInterrupted(error) && retries < 2 {
+        retries += 1
+        try await Task.sleep(for: .milliseconds(200 * retries))
+      }
+    }
+    return data
+  }
+
+  private func thumbnail(_ data: Data) -> CGImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let type = CGImageSourceGetType(source) as String?,
       [UTType.jpeg, .png, .webP, .gif].contains(where: { $0.identifier == type }),
@@ -124,9 +316,6 @@ actor CoverImages {
       kCGImageSourceShouldCacheImmediately: true,
       kCGImageSourceThumbnailMaxPixelSize: 256,
     ]
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-    else { return nil }
-    cache.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
-    return image
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 }

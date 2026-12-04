@@ -46,6 +46,54 @@ struct Recording: Decodable, Identifiable {
     return parts.url
   }
 
+  var coverTopic: CoverTopic? {
+    guard source == "rutracker" || coverURL?.isEmpty != false else { return nil }
+    switch source {
+    case "rutracker":
+      break
+    case "kinozal":
+      guard origin == "catalog" || origin == "index" || addedAt != nil else { return nil }
+    case "librivox":
+      let prefix = "https://librivox.org/"
+      guard addedAt != nil, let page, page.hasPrefix(prefix), page.hasSuffix("/") else { return nil }
+      let slug = String(page.dropFirst(prefix.count).dropLast())
+      guard slug.range(of: #"\A[A-Za-z0-9][A-Za-z0-9_-]{0,255}\z"#, options: .regularExpression) != nil
+      else { return nil }
+      return CoverTopic(source: source, id: slug)
+    case "rutor":
+      guard addedAt != nil, let page, let id = Self.ruTorTopicID(page) else { return nil }
+      return CoverTopic(source: source, id: id)
+    case "nnmclub":
+      // Earlier versions saved some favourites without the poster from the topic page.
+      guard addedAt != nil else { return nil }
+    default:
+      return nil
+    }
+    guard let page = browserPage,
+      let id = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
+      id.utf8.count <= 16
+    else { return nil }
+    return CoverTopic(source: source, id: id)
+  }
+
+  private static func ruTorTopicID(_ page: String) -> String? {
+    guard let parts = URLComponents(string: page), parts.scheme == "https",
+      parts.host == "rutor.is" || parts.host == "rutor.info", parts.user == nil,
+      parts.password == nil, parts.port == nil, parts.query == nil, parts.fragment == nil
+    else { return nil }
+    var path = parts.percentEncodedPath.components(separatedBy: "/")
+    if path.last == "" { path.removeLast() }
+    guard (3...4).contains(path.count), path[0].isEmpty, path[1] == "torrent",
+      (1...16).contains(path[2].utf8.count), path[2].utf8.allSatisfy({ (48...57).contains($0) })
+    else { return nil }
+    if path.count == 4 {
+      guard let slug = path[3].removingPercentEncoding, !slug.isEmpty, slug != ".", slug != "..",
+        !slug.contains("/"), !slug.contains("\\"), slug.rangeOfCharacter(from: .controlCharacters) == nil
+      else { return nil }
+    }
+    return path[2]
+  }
+
   var provenance: String {
     switch origin {
     case "catalog": "Из каталога"
@@ -117,6 +165,7 @@ struct HelperEvent: Decodable {
   let v: Int
   let id: String?
   let type: String
+  var coverURL: String?
   let source: String?
   let items: [Recording]?
   let code: String?

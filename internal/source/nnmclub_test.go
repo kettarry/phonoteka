@@ -41,7 +41,7 @@ func TestNNMClubSearchAndDownload(t *testing.T) {
 			if r.URL.Query().Get("t") != "1902748" {
 				t.Error("wrong topic ID")
 			}
-			s := `<div class="postbody"><img src="https://i2.imageban.ru/out/2026/cover.jpg">Автор: Клиффорд Саймак<br>Читает: Марина Ракитина<br>Продолжительность: 01:09:05<br>Язык озвучки: русский</div><div class="postbody">Язык озвучки: английский</div>`
+			s := `<div class="postbody"><var class="postImg postImgAligned img-right" title="https://nnmstatic.win/forum/image.php?link=https://i2.imageban.ru/out/2026/cover.jpg"></var>Автор: Клиффорд Саймак<br>Читает: Марина Ракитина<br>Продолжительность: 01:09:05<br>Язык озвучки: русский</div><div class="postbody">Язык озвучки: английский</div>`
 			encoded, _ := charmap.Windows1251.NewEncoder().String(s)
 			res := response(encoded)
 			res.Header.Set("Content-Type", "text/html; charset=windows-1251")
@@ -60,7 +60,7 @@ func TestNNMClubSearchAndDownload(t *testing.T) {
 		t.Fatalf("rows=%+v notes=%v err=%v", rows, notes, e)
 	}
 	it := rows[0]
-	if it.CoverURL != "https://i2.imageban.ru/out/2026/cover.jpg" {
+	if it.CoverURL != "https://nnmstatic.win/forum/image.php?link="+url.QueryEscape("https://i2.imageban.ru/out/2026/cover.jpg") {
 		t.Fatal(it.CoverURL)
 	}
 	if it.ID != "1902748" || it.Author != "Клиффорд Саймак" || !slices.Equal(it.Readers, []string{"Марина Ракитина"}) || it.Duration != "01:09:05" || it.Seeds == nil || *it.Seeds != 0 || it.Observed == nil || it.Size == nil || *it.Size != 26738688 {
@@ -341,5 +341,58 @@ func TestNNMClubHiddenAccountColumns(t *testing.T) {
 	rows, err := a.candidates(t.Context(), "Через речку, через лес", false)
 	if err != nil || len(rows) != 1 || rows[0].id != "1902748" || rows[0].torrent != "1441222" {
 		t.Fatalf("rows %v, error %v", rows, err)
+	}
+}
+
+func TestNNMImageWrapperValidatesDestination(t *testing.T) {
+	const card = nnmOrigin + "/forum/viewtopic.php?t=101586"
+	const wrapper = "https://nnmstatic.win/forum/image.php?link="
+	const target = "http://i.imgur.com/qQ1boNP.jpg"
+	for _, tc := range []struct{ source, raw, want string }{
+		{"nnmclub", wrapper + target, "https://i.imgur.com/qQ1boNP.jpg"},
+		{"nnmclub", wrapper + "https://127.0.0.1/cover.jpg", ""},
+		{"nnmclub", wrapper + url.QueryEscape(target+"?private=1"), ""},
+		{"nnmclub", wrapper + target + "&link=" + target, ""},
+		{"nnmclub", wrapper + target + "&token=secret", ""},
+		{"nnmclub", "https://example.test/forum/image.php?link=" + target, ""},
+		{"rutor", wrapper + target, ""},
+	} {
+		if got := coverURL(tc.source, card, tc.raw); got != tc.want {
+			t.Errorf("coverURL(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestNNMClubKeepsFastpicCacheFromRelease(t *testing.T) {
+	const markup = `<div class="postbody"><var class="postImg postImgAligned img-right" title="https://nnmstatic.win/forum/image.php?link=https://i4.fastpic.org/big/2010/1219/3c/65e094305a94bfd18c7036b6d247873c.jpg"></var></div>`
+	const want = "https://nnmstatic.win/forum/image.php?link=https%3A%2F%2Fi4.fastpic.org%2Fbig%2F2010%2F1219%2F3c%2F65e094305a94bfd18c7036b6d247873c.jpg"
+	if got := leadCover("nnmclub", nnmOrigin+"/forum/viewtopic.php?t=273014", parseHTML(markup)); got != want {
+		t.Errorf("release cover = %q, want %q", got, want)
+	}
+}
+
+func TestNNMClubFavoriteTopicCover(t *testing.T) {
+	const page = "https://nnmclub.to/forum/viewtopic.php?t=273014"
+	const original = "https://i4.fastpic.org/big/2010/1219/3c/65e094305a94bfd18c7036b6d247873c.jpg"
+	const poster = `<div class="postbody"><var class="postImg" title="https://nnmstatic.win/forum/image.php?link=` + original + `"></var></div>`
+	content := poster
+	requests := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.Method != http.MethodGet || r.URL.String() != page || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL)
+		}
+		return response(content), nil
+	})}
+	site := NewNNMClubWithClient(client)
+	if got, want := site.TopicCover(t.Context(), "273014"), "https://nnmstatic.win/forum/image.php?link="+url.QueryEscape(original); got != want {
+		t.Errorf("cover = %q, want %q", got, want)
+	}
+	content = `<div class="postbody">Нет иллюстрации</div>` + poster
+	if got := site.TopicCover(t.Context(), "273014"); got != "" {
+		t.Errorf("accepted image from a reply: %q", got)
+	}
+	if got := site.TopicCover(t.Context(), "1&start=20"); got != "" || requests != 2 {
+		t.Fatal(got, requests)
 	}
 }

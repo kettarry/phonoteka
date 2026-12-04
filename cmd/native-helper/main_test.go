@@ -355,3 +355,42 @@ func TestLoginBrowserHandoffKeepsSessionState(t *testing.T) {
 		t.Fatalf("unexpected handoff event %s (%v)", out.String(), err)
 	}
 }
+
+func TestCatalogCoverRequestsRespectSourceAndTopic(t *testing.T) {
+	s, cleanup, err := newFixture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	const cover = "https://i129.fastpic.org/big/2026/1116/cf/684aea35ab7f3ab183ae3e507058c7cf.jpg"
+	calls := 0
+	h := helper{service: s, topicCovers: map[string]func(context.Context, string) string{
+		"rutracker": func(_ context.Context, id string) string {
+			calls++
+			if id != "6938702" {
+				t.Errorf("wrong topic %q", id)
+			}
+			return cover
+		},
+	}}
+	if got := h.catalogCover(t.Context(), "rutracker", "6938702"); got != cover {
+		t.Fatal(got)
+	}
+	sources := s.Settings().Sources
+	for i := range sources {
+		if sources[i].ID == "rutracker" {
+			sources[i].Enabled = false
+		}
+	}
+	if err := s.SaveSettings(store.Settings{Sources: sources}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range [][2]string{{"rutracker", "6938702"}, {"rutracker", "link"}, {"unknown", "1"}} {
+		if got := h.catalogCover(t.Context(), tc[0], tc[1]); got != "" {
+			t.Fatal(got)
+		}
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}

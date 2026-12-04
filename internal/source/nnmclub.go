@@ -259,6 +259,11 @@ func (a *NNMClub) Search(ctx context.Context, kind, query string, readers []stri
 	})
 }
 
+// TopicCover recovers the first-post illustration for a favourite saved without artwork.
+func (a *NNMClub) TopicCover(ctx context.Context, id string) string {
+	return forumTopicCover(ctx, a.client, nnmOrigin, "nnmclub", "postbody", id)
+}
+
 // readNNMFile reports the first redirect without following it. The caller
 // decides whether a fresh request may be made with the separate public client.
 func readNNMFile(ctx context.Context, client *http.Client, address string) ([]byte, *url.URL, error) {

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,8 +17,10 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/kettarry/phonoteka/internal/appservice"
+	"github.com/kettarry/phonoteka/internal/search"
 	"github.com/kettarry/phonoteka/internal/source"
 	"github.com/kettarry/phonoteka/internal/store"
 )
@@ -68,6 +71,7 @@ type sourceState struct {
 	LoginPage string `json:"loginPage,omitempty"`
 }
 type event struct {
+	CoverURL string        `json:"coverURL,omitempty"`
 	External bool          `json:"external,omitempty"`
 	V        int           `json:"v"`
 	Type     string        `json:"type"`
@@ -85,17 +89,18 @@ type event struct {
 }
 
 type helper struct {
-	favorites *favoritesDB
-	service   *appservice.Service
-	library   *source.LibriVox
-	fixture   bool
-	out       *json.Encoder
-	outputMu  sync.Mutex
-	mu        sync.Mutex
-	active    map[string]context.CancelFunc
-	searches  map[string]string              // Source -> request ID of the latest search.
-	downloads map[string]map[string]download // Source -> stable recording ID -> action.
-	workers   sync.WaitGroup
+	topicCovers map[string]func(context.Context, string) string
+	favorites   *favoritesDB
+	service     *appservice.Service
+	library     *source.LibriVox
+	fixture     bool
+	out         *json.Encoder
+	outputMu    sync.Mutex
+	mu          sync.Mutex
+	active      map[string]context.CancelFunc
+	searches    map[string]string              // Source -> request ID of the latest search.
+	downloads   map[string]map[string]download // Source -> stable recording ID -> action.
+	workers     sync.WaitGroup
 }
 
 func (h *helper) emit(e event) {
@@ -135,7 +140,7 @@ func (h *helper) dispatch(ctx context.Context, r request) {
 			h.fail(r.ID, "Выберите файл назначения.")
 			return
 		}
-	case "settings", "setSources", "session", "shelfList", "shelfAdd", "shelfRemove":
+	case "cover", "settings", "setSources", "session", "shelfList", "shelfAdd", "shelfRemove":
 	default:
 		h.fail(r.ID, "Неизвестная операция.")
 		return
@@ -177,6 +182,8 @@ func (h *helper) dispatch(ctx context.Context, r request) {
 		e := event{Type: "done", ID: r.ID}
 		var err error
 		switch r.Op {
+		case "cover":
+			e.CoverURL = h.catalogCover(opCtx, r.Source, r.Item)
 		case "search":
 			err = h.search(opCtx, r)
 		case "settings":
@@ -244,6 +251,19 @@ func operationError(ctx context.Context, r request, file download, err error) ev
 	return e
 }
 
+func (h *helper) catalogCover(ctx context.Context, sourceID, topic string) string {
+	find := h.topicCovers[sourceID]
+	if find == nil || search.ReleasePage(sourceID, topic, "") == "" {
+		return ""
+	}
+	for _, source := range h.service.Settings().Sources {
+		if source.ID == sourceID && source.Enabled {
+			return find(ctx, topic)
+		}
+	}
+	return ""
+}
+
 func (h *helper) settings() []sourceState {
 	cfg := h.service.Settings()
 	rows := make([]sourceState, 0, len(cfg.Sources))
@@ -258,6 +278,17 @@ func serve(in io.Reader, out io.Writer, service *appservice.Service, fixture boo
 	favorites := &favoritesDB{profile: profile}
 	defer favorites.close()
 	h := helper{favorites: favorites, service: service, library: source.NewLibriVox(), fixture: fixture, out: json.NewEncoder(out), active: make(map[string]context.CancelFunc), searches: make(map[string]string), downloads: make(map[string]map[string]download)}
+	if !fixture {
+		// Metadata requests are public and never carry the user's session.
+		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		h.topicCovers = map[string]func(context.Context, string) string{
+			"librivox":  h.library.TopicCover,
+			"rutor":     source.NewRuTor().TopicCover,
+			"rutracker": source.NewRuTracker(client).TopicCover,
+			"kinozal":   source.NewKinozal(client).TopicCover,
+			"nnmclub":   source.NewNNMClubWithClient(client).TopicCover,
+		}
+	}
 	defer func() { cancel(); h.workers.Wait() }()
 	h.emit(event{Type: "ready"})
 	scanner := bufio.NewScanner(in)

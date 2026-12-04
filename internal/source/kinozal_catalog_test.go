@@ -129,3 +129,32 @@ func TestKeepersBoundedPaginationAndPartialFailure(t *testing.T) {
 		t.Fatalf("calls=%d items=%+v notes=%v err=%v", calls, items, notes, err)
 	}
 }
+
+func TestKinozalTopicCover(t *testing.T) {
+	a := NewKinozal(nil)
+	var requests int
+	a.public.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.URL.Host != "save.kinozal.me" || r.Header.Get("Cookie") != "" || r.Method != "GET" {
+			t.Fatalf("unexpected request %s", r.URL)
+		}
+		const image = "https://kinozal.me/i/poster/1/9/1404919.jpg"
+		switch r.URL.Path {
+		case "/group/3866/torrent/1404919":
+			return response(`<div class="torrent-poster"><a href="https://kinozal.me/details.php?id=999"><img src="` + image + `"></a></div>`), nil
+		case "/group/3806/torrent/1404919":
+			return response(`<img src="/pic/cat/2.gif"><div class="torrent-poster"><a href="https://kinozal.me/details.php?id=1404919"><img src="` + image + `"></a></div>`), nil
+		default:
+			t.Fatalf("unexpected path %s", r.URL.Path)
+			return nil, nil
+		}
+	})
+	for _, invalid := range []string{"", "../1404919", "42?a=1"} {
+		if got := a.TopicCover(t.Context(), invalid); got != "" || requests != 0 {
+			t.Fatal(invalid, got, requests)
+		}
+	}
+	if got := a.TopicCover(t.Context(), "1404919"); got != "https://kinozal.me/i/poster/1/9/1404919.jpg" || requests != 2 {
+		t.Fatal(got, requests)
+	}
+}

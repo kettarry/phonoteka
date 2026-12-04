@@ -38,6 +38,24 @@ func loginForm(doc *html.Node) bool {
 	return false
 }
 
+// Only artwork in the release post belongs to the saved recording.
+func forumTopicCover(ctx context.Context, client *http.Client, origin, sourceID, postClass, id string) string {
+	if !topicNumber.MatchString(id) {
+		return ""
+	}
+	page := origin + "/forum/viewtopic.php?t=" + id
+	data, headers, err := read(ctx, client, page, 1<<20)
+	if err != nil {
+		return ""
+	}
+	for node := range parseHTML(decodePage(data, headers)).Descendants() {
+		if node.Type == html.ElementNode && hasClass(node, postClass) {
+			return leadCover(sourceID, page, node)
+		}
+	}
+	return ""
+}
+
 func forumRelease(ctx context.Context, client *http.Client, c candidate, sourceID, source, postClass string) release {
 	data, headers, err := read(ctx, client, c.card, 1<<20)
 	if err != nil {

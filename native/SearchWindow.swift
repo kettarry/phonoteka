@@ -295,17 +295,19 @@ struct SearchWindow: View {
 
   @ViewBuilder private func rows(_ items: [Recording], compact: Bool) -> some View {
     ForEach(items) { book in
-      BookRow(book: book, sourceName: library.sourceName(book.source))
-        .contentShape(Rectangle()).tag(book.id)
-        .accessibilityIdentifier("recording-" + book.source + "-" + book.id)
-        .onTapGesture {
-          library.search.selectedID = book.id
-          if compact { navigation.compactDetail = true }
-        }
-        .accessibilityAction {
-          library.search.selectedID = book.id
-          if compact { navigation.compactDetail = true }
-        }
+      BookRow(
+        book: book, sourceName: library.sourceName(book.source), requests: library.coverRequests
+      )
+      .contentShape(Rectangle()).tag(book.id)
+      .accessibilityIdentifier("recording-" + book.source + "-" + book.id)
+      .onTapGesture {
+        library.search.selectedID = book.id
+        if compact { navigation.compactDetail = true }
+      }
+      .accessibilityAction {
+        library.search.selectedID = book.id
+        if compact { navigation.compactDetail = true }
+      }
     }
   }
 
