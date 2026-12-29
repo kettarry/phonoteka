@@ -1,43 +1,37 @@
-# Фонотека
+# Phonoteka
 
-Ищите русскоязычные аудиокниги по названию, автору или голосу любимого чтеца. Фонотека собирает исполнения из LibriVox, RuTracker, RuTor, NNM-Club и Кинозала в одном окне на Mac. В карточке записи можно сравнить чтецов и длительность, скачать книгу или отложить её на потом.
+![Phonoteka](docs/media/banner.svg)
 
-[![CI](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml)
-[![Покрытие тестами Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
-[![Security](https://github.com/kettarry/phonoteka/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
-[![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
-[![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+**English** · [Русский](README.ru.md) | **[Download DMG](https://github.com/kettarry/phonoteka/releases/download/v1.3.1-macos/Phonoteka-1.3.1-arm64.dmg)** · [Find a narrator](#find-a-narrator) · [What’s new in 1.3.1](https://github.com/kettarry/phonoteka/releases/tag/v1.3.1-macos) · [Issues](https://github.com/kettarry/phonoteka/issues)
 
-**[Скачать Фонотеку для Mac](https://github.com/kettarry/phonoteka/releases/download/v1.3.1-macos/Phonoteka-1.3.1-arm64.dmg)** · Apple Silicon (M1 и новее) · macOS 14 и новее · [Что нового в 1.3.1](https://github.com/kettarry/phonoteka/releases/tag/v1.3.1-macos)
+Find Russian audiobooks by title, author or narrator. Compare narrators and running times across LibriVox, RuTracker, RuTor, NNM-Club and Kinozal. Save a recording for later or download it from the search results.
 
-![Поиск «Гарри Поттер» на NNM-Club. Выбран сборник из семи книг в исполнении Александра Клюквина](docs/screenshots/search.jpg)
+**Apple Silicon · macOS 14 or later · Russian interface**
 
-## Установка
+[![Search results with a narrator, running time and recording details](docs/screenshots/search.jpg)](docs/screenshots/search.jpg)
 
-1. Откройте скачанный DMG и перетащите **Фонотеку** в **Программы**.
-2. Запустите Фонотеку из **Программ**. У сборки 1.3.1 нет нотариализации Apple. Если macOS запросит подтверждение, следуйте [инструкции Apple для первого запуска](https://support.apple.com/ru-ru/102445).
+## Install on your Mac
 
-Если раньше вы запускали `Аудиокниги.command`, сначала завершите её через Ctrl+C.
+If `Аудиокниги.command` is still running, stop it with `Ctrl+C` first.
 
-## Обновление приложения
+1. Open the DMG. Drag **Фонотека** to **Applications**.
+2. Open **Фонотека** from **Applications**. Version 1.3.1 does not have Apple notarization. If macOS asks for confirmation, see [Apple’s first launch instructions](https://support.apple.com/en-us/102445).
 
-Начиная с версии 1.3.0, Фонотека при работе раз в сутки проверяет стабильные выпуски на GitHub. Когда появляется новая версия, приложение предлагает установить её и перезапуститься. Обновление можно отложить. Для проверки в любой момент выберите **Фонотека → Проверить обновления…**. Автоматическую проверку можно отключить в настройках (⌘,).
+## Find a narrator
 
-С версии 1.2.0 и более ранних потребуется один раз обновиться вручную. Скачайте DMG из [последнего выпуска](https://github.com/kettarry/phonoteka/releases/latest), завершите Фонотеку и замените её в папке **Программы**. Избранное и настройки хранятся отдельно от приложения.
+1. In **Чтецы**, click **Добавить…**. Enter a name and click **Найти**. Add a title or author to narrow the results.
+2. Open a recording. For LibriVox, choose **Сохранить аудиокнигу…**. For a torrent, choose **Сохранить .torrent…** or **Войти и сохранить .torrent…**. Open the saved file in a torrent client. If the tracker requires a browser check, use **Скачать через браузер…**. If the language is unconfirmed, direct saving is unavailable. Use the source link instead, such as **Открыть на NNM-Club**.
+3. To keep the recording on your shelf, click **Добавить в избранное**. Group [favorites](docs/screenshots/favorites.jpg) by date added, narrator or author.
 
-## От поиска до прослушивания
+## Updates
 
-- **Поиск по чтецу.** В строке **Чтецы** нажмите **Добавить…**, введите имя и нажмите **Найти**. Можно уточнить запрос названием книги или автором.
-- **Скачивание.** В карточке LibriVox нажмите **Сохранить аудиокнигу…**. Для раздачи выберите **Сохранить .torrent…** и откройте файл в торрент-клиенте. Если трекер запросит проверку браузера, выберите **Скачать через браузер…**.
-- **Избранное.** Нажмите **Добавить в избранное** в карточке. На полке можно сгруппировать записи по дате добавления, чтецу или автору.
+Since 1.3.0, Phonoteka checks GitHub for stable releases once a day while it runs. You can install and restart or postpone the update. For a manual check, choose **Фонотека → Проверить обновления…**. To disable automatic checks, open Settings (`⌘,`).
 
-![Избранное по дате добавления. У сборника «Гарри Поттер 1–7» видна обложка из семи книг](docs/screenshots/favorites.jpg)
+For 1.2.0 or earlier, download the [latest DMG](https://github.com/kettarry/phonoteka/releases/latest). Quit Phonoteka and replace it in Applications once. Favorites and settings live outside the app.
 
-[Домены, с которых Фонотека загружает обложки](native/README.md#домены-изображений)
+## Build from source
 
-## Сборка из исходников
-
-На Mac с Apple Silicon понадобятся Go 1.26 или новее и инструменты командной строки Xcode.
+Use an Apple Silicon Mac with Go 1.26 or later and Xcode Command Line Tools.
 
 ```sh
 git clone https://github.com/kettarry/phonoteka.git
@@ -46,8 +40,14 @@ make native-test native-app
 open dist/Фонотека.app --args --fixture
 ```
 
-Команда открывает приложение с тестовой библиотекой. Чтобы искать в настоящих источниках, закройте его и запустите `open dist/Фонотека.app`. Сборка DMG, тесты Xcode и запуск с отдельным профилем описаны в [руководстве разработчика](native/README.md).
+This opens a test library. For live searches, quit the app and run `open dist/Фонотека.app`. The [developer guide](native/README.md) covers DMG packaging, Xcode tests and separate profiles. See [cover image sources](native/README.md#домены-изображений). The guide is in Russian.
 
-В каждом pull request CI на Linux собирает Go-пакеты, запускает тесты с детектором гонок и измеряет покрытие Go. Приложение и установочный DMG собираются на Mac автора выпуска. Процент виден в сводке запуска CI, минимальный порог — 75%. Отдельная проверка ищет известные уязвимости Go и секреты в истории Git.
+Linux CI builds the Go packages, runs tests with the race detector and reports coverage against a 75% minimum. Separate checks cover Go vulnerabilities and secrets in Git history. The release maintainer builds the app and DMG on a Mac.
 
-Ошибки и предложения можно оставить в [Issues](https://github.com/kettarry/phonoteka/issues). Для сообщений об уязвимостях есть [отдельный порядок](SECURITY.md).
+[Report a security issue](SECURITY.md) · [MIT license](LICENSE)
+
+[![CI](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml)
+[![Go coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
+[![Security](https://github.com/kettarry/phonoteka/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
+[![Latest release](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
