@@ -2,6 +2,11 @@
 
 ![Фонотека](docs/media/banner.svg)
 
+[![Latest release](https://img.shields.io/github/v/release/kettarry/phonoteka?display_name=tag&sort=date&style=flat)](https://github.com/kettarry/phonoteka/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/kettarry/phonoteka/ci.yml?branch=main&label=CI&style=flat)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
+[![Go coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen&style=flat)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
+[![License](https://img.shields.io/github/license/kettarry/phonoteka?style=flat)](LICENSE)
+
 [English](README.md) · **Русский** | **[Скачать DMG](https://github.com/kettarry/phonoteka/releases/download/v1.3.1-macos/Phonoteka-1.3.1-arm64.dmg)** · [Поиск](#от-поиска-до-прослушивания) · [Что нового в 1.3.1](https://github.com/kettarry/phonoteka/releases/tag/v1.3.1-macos) · [Обратная связь](https://github.com/kettarry/phonoteka/issues)
 
 Ищите русскоязычные аудиокниги по названию, автору или голосу любимого чтеца. Фонотека собирает исполнения из LibriVox, RuTracker, RuTor, NNM-Club и Кинозала в одном окне на Mac. В карточке записи можно сравнить чтецов и длительность, скачать книгу или отложить её на потом.
@@ -50,8 +55,4 @@ open dist/Фонотека.app --args --fixture
 
 Ошибки и предложения можно оставить в [Issues](https://github.com/kettarry/phonoteka/issues). Для сообщений об уязвимостях есть [отдельный порядок](SECURITY.md).
 
-[![CI](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml)
-[![Покрытие тестами Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
-[![Security](https://github.com/kettarry/phonoteka/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
-[![Последний выпуск](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
-[![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[Проверки безопасности](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)

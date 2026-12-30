@@ -2,6 +2,11 @@
 
 ![Phonoteka](docs/media/banner.svg)
 
+[![Latest release](https://img.shields.io/github/v/release/kettarry/phonoteka?display_name=tag&sort=date&style=flat)](https://github.com/kettarry/phonoteka/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/kettarry/phonoteka/ci.yml?branch=main&label=CI&style=flat)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
+[![Go coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen&style=flat)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
+[![License](https://img.shields.io/github/license/kettarry/phonoteka?style=flat)](LICENSE)
+
 **English** · [Русский](README.ru.md) | **[Download DMG](https://github.com/kettarry/phonoteka/releases/download/v1.3.1-macos/Phonoteka-1.3.1-arm64.dmg)** · [Find a narrator](#find-a-narrator) · [What’s new in 1.3.1](https://github.com/kettarry/phonoteka/releases/tag/v1.3.1-macos) · [Issues](https://github.com/kettarry/phonoteka/issues)
 
 Find Russian audiobooks by title, author or narrator. Compare narrators and running times across LibriVox, RuTracker, RuTor, NNM-Club and Kinozal. Save a recording for later or download it from the search results.
@@ -46,8 +51,4 @@ Linux CI builds the Go packages, runs tests with the race detector and reports c
 
 [Report a security issue](SECURITY.md) · [MIT license](LICENSE)
 
-[![CI](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml)
-[![Go coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fkettarry%2Fphonoteka%2Fcommits%2Fmain%2Fcheck-runs%3Fcheck_name%3DGo%2520coverage&query=%24.check_runs%5B0%5D.output.title&label=Go%20coverage&color=brightgreen)](https://github.com/kettarry/phonoteka/actions/workflows/ci.yml?query=branch%3Amain)
-[![Security](https://github.com/kettarry/phonoteka/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
-[![Latest release](https://img.shields.io/github/v/release/kettarry/phonoteka?label=release)](https://github.com/kettarry/phonoteka/releases/latest)
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[Security checks](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
