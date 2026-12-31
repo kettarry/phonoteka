@@ -19,11 +19,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - id: scope
+        uses: kettarry/.github/actions/ci@52335e5234e68aa5fbce5c8c011f82c4b3685e94
+        with:
+          classify-only: 'true'
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           go-version: stable
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        if: steps.scope.outputs.docs_only != 'true'
 
   secrets:
     name: Git history

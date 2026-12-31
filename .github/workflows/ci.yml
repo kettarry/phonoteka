@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   go:
@@ -19,15 +19,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
       coverage: ${{ steps.coverage.outputs.total }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - id: scope
+        uses: kettarry/.github/actions/ci@52335e5234e68aa5fbce5c8c011f82c4b3685e94
+        with:
+          classify-only: 'true'
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           go-version: '1.26.x'
       - name: Check formatting
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           files=$(gofmt -l cmd internal)
           if [[ -n "$files" ]]; then
@@ -35,8 +43,11 @@ jobs:
             exit 1
           fi
       - run: go vet ./...
+        if: steps.scope.outputs.docs_only != 'true'
       - run: go test -race -coverprofile=coverage.out ./...
+        if: steps.scope.outputs.docs_only != 'true'
       - name: Check Go coverage
+        if: steps.scope.outputs.docs_only != 'true'
         id: coverage
         env:
           MIN_COVERAGE: 75
@@ -47,21 +58,44 @@ jobs:
           echo "Go statement coverage: **$total** (minimum $MIN_COVERAGE%)." >> "$GITHUB_STEP_SUMMARY"
           awk -v total="${total%\%}" -v minimum="$MIN_COVERAGE" 'BEGIN {exit !(total+0 >= minimum)}'
       - run: go build ./...
+        if: steps.scope.outputs.docs_only != 'true'
 
   coverage-badge:
     name: Publish coverage for README
+    timeout-minutes: 25
     needs: go
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       checks: write
+      contents: read
     steps:
-      - name: Record the measured percentage on this commit
+      - name: Record measured coverage or reuse the previous measurement for docs
         env:
           GH_TOKEN: ${{ github.token }}
           COVERAGE: ${{ needs.go.outputs.coverage }}
+          DOCS: ${{ needs.go.outputs.docs_only }}
+          BEFORE: ${{ github.event.before }}
         run: |
+          summary="Go statement coverage: $COVERAGE"
+          if [[ $DOCS == true ]]; then
+            # A documentation push can finish before the preceding code push.
+            previous=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+              --event push --commit "$BEFORE" --limit 1 --json databaseId,status \
+              --jq '.[] | select(.status != "completed") | .databaseId')
+            if [[ -n $previous ]]; then
+              gh run watch "$previous" -R "$GITHUB_REPOSITORY" --compact --interval 15
+            fi
+            COVERAGE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$BEFORE/check-runs?check_name=Go%20coverage" \
+              --jq '[.check_runs[] | select(.app.id == 15368 and .conclusion == "success")][0].output.title // empty')
+            if [[ ! $COVERAGE =~ ^[0-9]+([.][0-9]+)?%$ ]]; then
+              echo '::notice::No previous measurement available; not publishing a coverage badge.'
+              exit 0
+            fi
+            summary="Documentation only. Reused $COVERAGE from $BEFORE, not measured again."
+          fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --silent \
             -f name='Go coverage' -f head_sha="$GITHUB_SHA" -f status=completed -f conclusion=success \
             -f details_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            -f "output[title]=$COVERAGE" -f "output[summary]=Go statement coverage: $COVERAGE"
+            -f "output[title]=$COVERAGE" -f "output[summary]=$summary"
