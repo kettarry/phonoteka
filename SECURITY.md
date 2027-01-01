@@ -1,5 +1,7 @@
-# Сообщить об уязвимости
+# Reporting a vulnerability
 
-Откройте [форму приватного сообщения GitHub](https://github.com/kettarry/phonoteka/security/advisories/new). Укажите версию Фонотеки и macOS, опишите, при каких условиях возникает проблема и какие данные или функции она затрагивает. Для примеров используйте тестовый профиль. Перед отправкой удалите из вложений cookies, токены и личные данные.
+**English** · [Русский](https://github.com/kettarry/phonoteka/blob/main/SECURITY.ru.md)
 
-Если форма недоступна, создайте [issue](https://github.com/kettarry/phonoteka/issues) с просьбой о приватном канале связи. Технические подробности передайте в приватном канале.
+Use [GitHub’s private reporting form](https://github.com/kettarry/phonoteka/security/advisories/new). Include your Phonoteka and macOS versions, when the problem occurs, and which data or features it affects. Use a test profile for examples. Remove cookies, tokens, and personal data from attachments before sending them.
+
+If the form is unavailable, [open an issue](https://github.com/kettarry/phonoteka/issues) only to ask for a private way to get in touch. Share technical details in private.

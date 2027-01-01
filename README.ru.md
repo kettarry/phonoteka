@@ -53,6 +53,6 @@ open dist/Фонотека.app --args --fixture
 
 В каждом pull request CI на Linux собирает Go-пакеты, запускает тесты с детектором гонок и измеряет покрытие Go. Приложение и установочный DMG собираются на Mac автора выпуска. Процент виден в сводке запуска CI, минимальный порог — 75%. Отдельная проверка ищет известные уязвимости Go и секреты в истории Git.
 
-Ошибки и предложения можно оставить в [Issues](https://github.com/kettarry/phonoteka/issues). Для сообщений об уязвимостях есть [отдельный порядок](SECURITY.md).
+Ошибки и предложения можно оставить в [Issues](https://github.com/kettarry/phonoteka/issues). Для сообщений об уязвимостях есть [отдельный порядок](SECURITY.ru.md).
 
 [Проверки безопасности](https://github.com/kettarry/phonoteka/actions/workflows/security.yml)
